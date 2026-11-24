@@ -154,3 +154,11 @@ export const newTransferSchemeBody = z
   })
 
 export type TransferMovement = z.output<typeof newTransferSchemeBody>
+
+/**
+ * PROCESS EXCEL
+ */
+
+export const exitExcelProcessQuery = z.object({
+  note: z.string().optional(),
+})

@@ -8,6 +8,7 @@ import { stockRoute } from "./route/stock.route"
 import { productRoute } from "./route/product.route"
 import { movementRoute } from "./route/movement.route"
 import { cors } from "hono/cors"
+import { excelRoute } from "./route/excel.route"
 
 const app = new Hono<AppEnv>()
   .use(
@@ -25,6 +26,7 @@ const app = new Hono<AppEnv>()
   .route("/stock", stockRoute)
   .route("/products", productRoute)
   .route("/movements", movementRoute)
+  .route("/excel", excelRoute)
 
   .onError(errorHandler)
   .notFound((c) => c.json({ error: "Ruta no encontrada" }, 404))

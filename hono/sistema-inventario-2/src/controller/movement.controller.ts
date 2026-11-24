@@ -20,12 +20,14 @@ import {
 } from "../lib/errors"
 import { StockRepository } from "../repository/stock.repository"
 import { MovementTypeRepository } from "../repository/movementType.repository"
+import { ProductRepository } from "../repository/product.repository"
 
 const factory = createFactory<AppEnv>()
 const makeService = (d1: D1Database) => {
   const db = drizzle(d1)
+  const productRepo = new ProductRepository(db)
   return {
-    movementRepo: new MovementRepository(db),
+    movementRepo: new MovementRepository(db, productRepo),
     stockRepo: new StockRepository(db),
     movementTypeRepo: new MovementTypeRepository(db),
   }

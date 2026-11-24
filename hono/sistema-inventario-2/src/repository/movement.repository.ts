@@ -4,11 +4,14 @@ import { and, asc, count, desc, eq, gte, lt, sql } from "drizzle-orm"
 import { location, movement, movementType, product, stock } from "../db/schema"
 import { formatMadrid, toOffset, toPage } from "../lib/utils"
 import { TransferMovement } from "../schema/globalSchemeZod"
+import { ProductRepository } from "./product.repository"
 
 export class MovementRepository {
   private db: DrizzleD1Database
-  constructor(db: DrizzleD1Database) {
+  private productRepo: ProductRepository
+  constructor(db: DrizzleD1Database, productRepo: ProductRepository) {
     this.db = db
+    this.productRepo = productRepo
   }
 
   movementSelect = () => {
@@ -34,6 +37,62 @@ export class MovementRepository {
       },
     }
     return result
+  }
+  // POST bulk exit movement from array
+  // utilizada para el procesar excel
+  async bulkExitMovement(
+    data: { sku: string; cantidad: number }[],
+    note: string,
+  ) {
+    const locationId = 5
+    const resolved: { productId: number; sku: string; cantidad: number }[] = []
+    const missing: string[] = []
+
+    for (const ele of data) {
+      const sku = ele.sku.toUpperCase()
+      const row = await this.productRepo.getBySku(sku)
+      if (!row) missing.push(sku)
+      else resolved.push({ productId: row.id, sku, cantidad: ele.cantidad })
+    }
+
+    if (missing.length > 0) {
+      return { ok: false as const, missing }
+    }
+
+    if (resolved.length === 0) {
+      return { ok: true as const, count: 0 }
+    }
+
+    const statements = resolved.flatMap((ele) => [
+      this.db.insert(movement).values({
+        productId: ele.productId,
+        locationId,
+        movementTypeCode: "EXIT",
+        quantity: ele.cantidad,
+        note,
+      }),
+      this.db
+        .update(stock)
+        .set({
+          quantity: sql`${stock.quantity} - ${ele.cantidad}`,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(stock.productId, ele.productId),
+            eq(stock.locationId, locationId),
+          ),
+        ),
+    ])
+
+    await this.db.batch(
+      statements as unknown as [
+        (typeof statements)[number],
+        ...(typeof statements)[number][],
+      ],
+    )
+
+    return { ok: true as const, count: resolved.length }
   }
   // GET /movements
   async getAll(opts: Pagination, f: MovementFilters = {}) {
