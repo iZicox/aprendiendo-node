@@ -56,6 +56,11 @@ export type NewProduct = typeof product.$inferInsert
 export type Pagination = { page: number; pageSize: number }
 
 /**
+ *  PRODUCT LIST TYPES
+ */
+export type ProductListOptions = Pagination & { includeZeroStock: boolean }
+
+/**
  *  MOVEMENT TYPES
  */
 export type MovementFilters = {

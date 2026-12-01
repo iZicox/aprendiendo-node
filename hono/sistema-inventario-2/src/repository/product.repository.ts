@@ -1,7 +1,7 @@
 import { DrizzleD1Database } from "drizzle-orm/d1"
-import { NewProduct, Pagination } from "../lib/types"
+import { NewProduct, Pagination, ProductListOptions } from "../lib/types"
 import { product, stock } from "../db/schema"
-import { asc, count, eq } from "drizzle-orm"
+import { asc, count, eq, gt } from "drizzle-orm"
 import { sumQty, toOffset, toPage } from "../lib/utils"
 
 export class ProductRepository {
@@ -15,22 +15,32 @@ export class ProductRepository {
     const [row] = await this.db.insert(product).values(newProduct).returning()
     return row
   }
-  // GET /products
-  async getAll(opts: Pagination) {
+  // GET /products?includeZeroStock=
+  // filas base: una por producto con su stock total en todas las ubicaciones
+  // con includeZeroStock=false solo quedan los productos con stock mayor que 0
+  private rowsWithStock(includeZeroStock: boolean) {
+    const query = this.db
+      .select({
+        id: product.id,
+        sku: product.sku,
+        stock: sumQty,
+      })
+      .from(product)
+      .leftJoin(stock, eq(product.id, stock.productId))
+      .groupBy(product.sku, product.id)
+    return includeZeroStock ? query : query.having(gt(sumQty, 0))
+  }
+
+  async getAll(opts: ProductListOptions) {
     const [items, [{ total }]] = await this.db.batch([
-      this.db
-        .select({
-          id: product.id,
-          sku: product.sku,
-          stock: sumQty,
-        })
-        .from(product)
-        .leftJoin(stock, eq(product.id, stock.productId))
-        .groupBy(product.sku, product.id)
+      this.rowsWithStock(opts.includeZeroStock)
         .orderBy(asc(product.sku))
         .limit(opts.pageSize)
         .offset(toOffset(opts)),
-      this.db.select({ total: count() }).from(product),
+      // el total cuenta solo los productos que pasan el filtro
+      this.db
+        .select({ total: count() })
+        .from(this.rowsWithStock(opts.includeZeroStock).as("products_filtered")),
     ])
     return toPage(items, total, opts)
   }

@@ -44,7 +44,7 @@ export class MovementRepository {
     data: { sku: string; cantidad: number }[],
     note: string,
   ) {
-    const locationId = 5
+    const locationId = 3
     const resolved: { productId: number; sku: string; cantidad: number }[] = []
     const missing: string[] = []
 

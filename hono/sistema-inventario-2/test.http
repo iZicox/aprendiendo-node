@@ -1,10 +1,19 @@
 ### 
 @url = http://127.0.0.1:8787
+@urlProd = https://sistema-inventario-2.lifud-iberia.workers.dev/
 POST {{url}}/api/auth/register
 Content-Type: application/json
 
 {
     "email": "prueba@gmail.com",
+    "password": "12345678"
+}
+###
+POST {{urlProd}}/api/auth/register
+Content-Type: application/json
+
+{
+    "email": "lifud.iberia@gmail.com",
     "password": "12345678"
 }
 ###
@@ -27,6 +36,9 @@ GET http://127.0.0.1:8787/api/auth/me
 
 ###
 POST http://127.0.0.1:8787/api/auth/logout
+###
+GET http://localhost:8787/api/products?includeZeroStock=false
+Cookie: {{cookie}}
 ###
 GET http://127.0.0.1:8787/api/movement-type
 Cookie: {{cookie}}
@@ -55,7 +67,7 @@ Cookie: {{cookie}}
 Content-Type: application/json
 
 {
-    "code": "nuevo-ALMACEN"
+    "code": "preparacion"
 }
 ###
 @id = {{create.response.body.$.id}}
@@ -80,10 +92,10 @@ Cookie: {{cookie}}
 GET http://127.0.0.1:8787/api/stock/products/1/total
 Cookie: {{cookie}}
 ###
-GET http://127.0.0.1:8787/api/stock/locations/1
+GET http://127.0.0.1:8787/api/stock/locations/5
 Cookie: {{cookie}}
 ###
-GET http://127.0.0.1:8787/api/stock/locations/2/total
+GET http://127.0.0.1:8787/api/stock/locations/5/total
 Cookie: {{cookie}}
 ###
 GET http://127.0.0.1:8787/api/stock/locations/2/products/2
@@ -94,20 +106,22 @@ Cookie: {{cookie}}
 ###
 GET http://127.0.0.1:8787/api/products?page=&pageSize=
 ###
-GET http://127.0.0.1:8787/api/products/sku/nuevo
+GET http://127.0.0.1:8787/api/products
+###
+GET http://127.0.0.1:8787/api/products/sku/GAD040
 ###
 # @name newProduct
 POST http://127.0.0.1:8787/api/products
 Content-Type: application/json
 
 {
-    "sku": "nuevo2"
+    "sku": "BAT012-300"
 }
 ###
 @idNewProduct = {{newProduct.response.body.$.id}}
 DELETE http://127.0.0.1:8787/api/products/{{idNewProduct}}
 ###
-GET http://127.0.0.1:8787/api/movements?pageSize=1
+GET http://127.0.0.1:8787/api/movements?pageSize=
 ###
 GET http://127.0.0.1:8787/api/movements/summary-type?from=2026-11-15T08:12:51.908Z&to=2026-11-19T08:14:33.019Z
 ###
@@ -131,11 +145,11 @@ POST http://127.0.0.1:8787/api/movements
 Content-Type: application/json
 
 {
-    "productId": 1,
-    "locationId": 4,
+    "productId": 11,
+    "locationId": 5,
     "typeCode": "ENTRY",
-    "quantity": 50000,
-    "note": "PRUEBA"
+    "quantity": 100,
+    "note": "PRUEBA excell"
 }
 ###
 POST http://127.0.0.1:8787/api/movements/transfers

@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "sistema-inventario-2",
+  "name": "backend-sistema-inventario",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-13",
   "secrets": {
@@ -28,8 +28,9 @@
     {
       "binding": "DB",
       "database_name": "database",
-      "database_id": "",
+      "database_id": "8fc646b7-9d9c-4f70-b609-1ad77ff42088",
       "migrations_dir": "migration",
+      "remote": false,
     },
   ],
   // "ai": {

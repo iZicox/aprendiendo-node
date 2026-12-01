@@ -87,6 +87,17 @@ export const paginationSchema = z.object({
   ),
 })
 
+// Query del listado de productos: paginacion + filtro de stock 0
+// includeZeroStock solo acepta "true" o "false"; por defecto es false
+export const productListQuerySchema = paginationSchema.extend({
+  includeZeroStock: z
+    .preprocess(
+      emptyToUndefined,
+      z.enum(["true", "false"]).transform((v) => v === "true"),
+    )
+    .default(false),
+})
+
 export const locationIdSchemeParam = z.object({
   locationId: idSchema,
 })

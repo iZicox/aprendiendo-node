@@ -53,7 +53,12 @@ async function calcularHash(
   )
 
   const bits = await crypto.subtle.deriveBits(
-    { name: "PBKDF2", salt, iterations: iteraciones, hash: "SHA-256" },
+    {
+      name: "PBKDF2",
+      salt: new Uint8Array(salt),
+      iterations: iteraciones,
+      hash: "SHA-256",
+    },
     clave,
     256, // 32 bytes
   )

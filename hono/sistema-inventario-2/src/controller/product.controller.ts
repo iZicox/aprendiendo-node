@@ -5,7 +5,7 @@ import { ProductRepository } from "../repository/product.repository"
 import { zValidator } from "@hono/zod-validator"
 import {
   newProductSchemaBody,
-  paginationSchema,
+  productListQuerySchema,
   skuParam,
 } from "../schema/globalSchemeZod"
 import { idSchemaParam } from "../schema/globalSchemeZod"
@@ -39,14 +39,15 @@ export const create = factory.createHandlers(
     }
   },
 )
-// GET /products
+// GET /products?includeZeroStock=
 export const getAll = factory.createHandlers(
-  zValidator("query", paginationSchema),
+  zValidator("query", productListQuerySchema),
   async (c) => {
-    const { page, pageSize } = c.req.valid("query")
+    const { page, pageSize, includeZeroStock } = c.req.valid("query")
     const result = await makeService(c.env.DB).productRepo.getAll({
       page,
       pageSize,
+      includeZeroStock,
     })
     return c.json(result)
   },
