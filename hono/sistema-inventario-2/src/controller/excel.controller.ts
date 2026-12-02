@@ -3,8 +3,6 @@ import { AppEnv } from "../lib/types"
 import { drizzle } from "drizzle-orm/d1"
 import { MovementRepository } from "../repository/movement.repository"
 import { ProductRepository } from "../repository/product.repository"
-import { exitExcelProcessQuery } from "../schema/globalSchemeZod"
-import { zValidator } from "@hono/zod-validator"
 
 const factory = createFactory<AppEnv>()
 const makeService = (d1: D1Database) => {
@@ -17,146 +15,184 @@ const makeService = (d1: D1Database) => {
 
 type ProcessError = {
   error: string
+  file?: string
+  invalid?: { sku: string; cantidad: string }[]
+  missing?: string[]
 }
+
+type ExitLine = { sku: string; cantidad: number }
+
+type FileResult =
+  | { ok: true; count: number }
+  | { ok: false; status: 400 | 409 | 413 | 422; body: ProcessError }
 
 function isFile(value: unknown): value is File {
   return value instanceof File
 }
 
-export const process = factory.createHandlers(
-  zValidator("query", exitExcelProcessQuery),
-  async (c) => {
-    const { note } = c.req.valid("query")
-    // revisar que tenga el archivo
-    const contentType = c.req.header("content-type") ?? ""
-    // verificar el header
-    if (!contentType.includes("multipart/form-data")) {
-      // lanzar error
-      return c.json<ProcessError>(
-        { error: "Content-Type debe ser multipart/form-data" },
-        400,
-      )
+function filesFrom(value: unknown): File[] {
+  if (Array.isArray(value)) return value.filter(isFile)
+  return isFile(value) ? [value] : []
+}
+
+function fail(
+  file: File,
+  many: boolean,
+  status: 400 | 409 | 413 | 422,
+  error: string,
+  extra: Omit<ProcessError, "error" | "file"> = {},
+): FileResult {
+  return {
+    ok: false,
+    status,
+    body: {
+      error: many ? `${file.name}: ${error}` : error,
+      file: file.name,
+      ...extra,
+    },
+  }
+}
+
+async function processFile(
+  file: File,
+  sheetName: string | undefined,
+  service: ReturnType<typeof makeService>,
+  many: boolean,
+): Promise<FileResult> {
+  const name = file.name.toLowerCase()
+  if (!name.endsWith(".xlsx") && !name.endsWith(".xlsm")) {
+    return fail(file, many, 400, "Solo se acepta .xlsx o .xlsm")
+  }
+
+  if (file.size === 0) {
+    return fail(file, many, 400, "Archivo vacío")
+  }
+
+  if (file.size > 10 * 1024 * 1024) {
+    return fail(file, many, 413, "Máximo 10 MB")
+  }
+
+  const buffer = await file.arrayBuffer()
+  const bytes = new Uint8Array(buffer)
+  if (bytes.byteLength < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
+    return fail(file, many, 400, "El binario no es un xlsx válido")
+  }
+
+  try {
+    const XLSX = await import("xlsx")
+    const wb = XLSX.read(buffer, { type: "array", cellDates: true })
+
+    const selected =
+      sheetName !== undefined && wb.SheetNames.includes(sheetName)
+        ? sheetName
+        : wb.SheetNames[0]
+
+    if (selected === undefined) {
+      return fail(file, many, 400, "El libro no tiene hojas")
     }
 
-    // recuperar el archivo
-    let form: Record<string, string | File | (string | File)[]>
-    try {
-      form = await c.req.parseBody({ all: true })
-    } catch {
-      return c.json<ProcessError>({ error: "No se pudo leer el FormData" }, 400)
+    const sheet = wb.Sheets[selected]
+    if (sheet === undefined) {
+      return fail(file, many, 400, "Hoja no encontrada")
     }
 
-    const field = form.file
-    const file = Array.isArray(field) ? field.find(isFile) : field
+    const matrix = XLSX.utils.sheet_to_json<
+      (string | number | boolean | null)[]
+    >(sheet, { header: 1, defval: null, raw: false })
 
-    if (!isFile(file)) {
-      return c.json<ProcessError>({ error: "Falta el campo file" }, 400)
+    type Fila = { sku: string; cantidad: string }
+
+    const note = String(matrix[15]?.[2] ?? "").trim()
+    if (!note) {
+      return fail(file, many, 422, "El Excel no tiene código de albarán")
     }
 
-    const name = file.name.toLowerCase()
-    if (!name.endsWith(".xlsx") && !name.endsWith(".xlsm")) {
-      return c.json<ProcessError>(
-        { error: "Solo se acepta .xlsx o .xlsm" },
-        400,
-      )
-    }
+    let data: Fila[] = matrix.slice(28).flatMap((row) => {
+      const sku = row[0]
+      const cantidad = row[15]
+      if (sku == null || String(sku).trim() === "") return []
+      return [
+        {
+          sku: String(sku).trim(),
+          cantidad: cantidad == null ? "" : String(cantidad).trim(),
+        },
+      ]
+    })
 
-    if (file.size === 0) {
-      return c.json<ProcessError>({ error: "Archivo vacío" }, 400)
-    }
+    data = [...data].slice(1).filter((ele) => ele.sku !== "TRANSPORTE")
 
-    if (file.size > 10 * 1024 * 1024) {
-      return c.json<ProcessError>({ error: "Máximo 10 MB" }, 413)
-    }
+    const invalid: { sku: string; cantidad: string }[] = []
+    const lines: ExitLine[] = []
 
-    const buffer = await file.arrayBuffer()
-    const bytes = new Uint8Array(buffer)
-    if (bytes.byteLength < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
-      return c.json<ProcessError>(
-        { error: "El binario no es un xlsx válido" },
-        400,
-      )
-    }
-
-    const sheetName = c.req.query("sheet")
-
-    try {
-      const XLSX = await import("xlsx")
-      const wb = XLSX.read(buffer, { type: "array", cellDates: true })
-
-      const selected =
-        sheetName !== undefined && wb.SheetNames.includes(sheetName)
-          ? sheetName
-          : wb.SheetNames[0]
-
-      if (selected === undefined) {
-        return c.json<ProcessError>({ error: "El libro no tiene hojas" }, 400)
+    for (const ele of data) {
+      const cantidad = Number(ele.cantidad.replace(",", "."))
+      if (!Number.isInteger(cantidad) || cantidad <= 0) {
+        invalid.push({ sku: ele.sku, cantidad: ele.cantidad })
+        continue
       }
+      lines.push({ sku: ele.sku, cantidad })
+    }
 
-      const sheet = wb.Sheets[selected]
-      if (sheet === undefined) {
-        return c.json<ProcessError>({ error: "Hoja no encontrada" }, 400)
-      }
+    if (invalid.length > 0) {
+      return fail(file, many, 422, "Cantidades inválidas", { invalid })
+    }
 
-      const matrix = XLSX.utils.sheet_to_json<
-        (string | number | boolean | null)[]
-      >(sheet, { header: 1, defval: null, raw: false })
+    if (lines.length === 0) {
+      return fail(file, many, 422, "El Excel no tiene líneas")
+    }
 
-      type Fila = { sku: string; cantidad: string }
-
-      let data: Fila[] = matrix.slice(28).flatMap((row) => {
-        const sku = row[0]
-        const cantidad = row[15]
-        if (sku == null || String(sku).trim() === "") return []
-        return [
-          {
-            sku: String(sku).trim(),
-            cantidad: cantidad == null ? "" : String(cantidad).trim(),
-          },
-        ]
+    const result = await service.movementRepo.bulkExitMovement(lines, note)
+    if (!result.ok) {
+      return fail(file, many, 422, "SKU no encontrado", {
+        missing: result.missing,
       })
-
-      data = [...data].slice(1).filter((ele) => ele.sku !== "TRANSPORTE")
-      // hasta aqui ya se proceso el excel y se genero un array para hacer los movimientos
-      const invalid: { sku: string; cantidad: string }[] = []
-      const lines: { sku: string; cantidad: number }[] = []
-
-      for (const ele of data) {
-        const cantidad = Number(ele.cantidad.replace(",", "."))
-        if (!Number.isInteger(cantidad) || cantidad <= 0) {
-          invalid.push({ sku: ele.sku, cantidad: ele.cantidad })
-          continue
-        }
-        lines.push({ sku: ele.sku, cantidad })
-      }
-      // salir si hay datos invalidos
-      if (invalid.length > 0) {
-        return c.json({ error: "Cantidades inválidas", invalid }, 422)
-      }
-      // salir si no hay ni una linea buena
-      if (lines.length === 0) {
-        return c.json<ProcessError>({ error: "El Excel no tiene líneas" }, 422)
-      }
-      // procesar las lineas
-      const validNote = note ?? ""
-      const result = await makeService(c.env.DB).movementRepo.bulkExitMovement(
-        lines,
-        validNote,
-      )
-      // lanzar error si el resultado devuelve un error
-      if (!result.ok) {
-        return c.json(
-          { error: "SKU no encontrado", missing: result.missing },
-          422,
-        )
-      }
-
-      return c.json(result)
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : "Error al leer el Excel"
-      const status = message.includes("stock insuficiente") ? 409 : 422
-      return c.json<ProcessError>({ error: message }, status)
     }
-  },
-)
+
+    return { ok: true, count: result.count }
+  } catch (err: unknown) {
+    const message =
+      err instanceof Error ? err.message : "Error al leer el Excel"
+    const status = message.includes("stock insuficiente") ? 409 : 422
+    return fail(file, many, status, message)
+  }
+}
+
+export const process = factory.createHandlers(async (c) => {
+  const contentType = c.req.header("content-type") ?? ""
+  if (!contentType.includes("multipart/form-data")) {
+    return c.json<ProcessError>(
+      { error: "Content-Type debe ser multipart/form-data" },
+      400,
+    )
+  }
+
+  let form: Record<string, string | File | (string | File)[]>
+  try {
+    form = await c.req.parseBody({ all: true })
+  } catch {
+    return c.json<ProcessError>({ error: "No se pudo leer el FormData" }, 400)
+  }
+
+  // input multiple: mismo nombre repetido, o el name="file[]" del formulario
+  const files = filesFrom(form.file)
+  const selected = files.length > 0 ? files : filesFrom(form["file[]"])
+
+  if (selected.length === 0) {
+    return c.json<ProcessError>({ error: "Falta el campo file" }, 400)
+  }
+
+  const sheetName = c.req.query("sheet")
+  const service = makeService(c.env.DB)
+  const many = selected.length > 1
+  let count = 0
+
+  for (const file of selected) {
+    const outcome = await processFile(file, sheetName, service, many)
+    if (!outcome.ok) {
+      return c.json(outcome.body, outcome.status)
+    }
+    count += outcome.count
+  }
+
+  return c.json({ ok: true as const, count, files: selected.length })
+})

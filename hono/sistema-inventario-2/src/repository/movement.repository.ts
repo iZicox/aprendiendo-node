@@ -44,7 +44,27 @@ export class MovementRepository {
     data: { sku: string; cantidad: number }[],
     note: string,
   ) {
-    const locationId = 3
+    const preferredLocationId = 3
+    const warehouses = await this.db
+      .select({ id: location.id, code: location.code })
+      .from(location)
+    const warehouse =
+      warehouses.find((row) => row.id === preferredLocationId) ??
+      (warehouses.length === 1 ? warehouses[0] : undefined)
+    if (!warehouse) {
+      throw new Error("No existe la ubicación 3")
+    }
+    const locationId = warehouse.id
+
+    await this.db
+      .insert(movementType)
+      .values({
+        code: "EXIT",
+        description: "Salida de mercancía (venta / envío)",
+        sign: -1,
+      })
+      .onConflictDoNothing()
+
     const resolved: { productId: number; sku: string; cantidad: number }[] = []
     const missing: string[] = []
 

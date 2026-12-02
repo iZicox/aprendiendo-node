@@ -459,17 +459,17 @@ Mueve cantidad de una ubicación a otra. Crea dos movimientos con el mismo `tran
 
 ### POST /api/excel
 
-No exige autenticación. Lee un albarán Excel y registra una salida (`EXIT`) por cada línea válida.
+No exige autenticación. Lee uno o varios albaranes Excel y registra una salida (`EXIT`) por cada línea válida. Los archivos se procesan en orden; si uno falla, los anteriores ya quedan registrados.
 
-La ubicación no se elige: todas las salidas se escriben en `locationId = 5`. El tipo usado es `EXIT`, que tiene que existir. La nota de todos los movimientos es la query `note`, o una cadena vacía si no se envía.
+La ubicación no se elige: se usa la `3` si existe y, si no, el único almacén. El tipo usado es `EXIT`; si no existe, se crea. La nota de cada archivo es la celda de la fila 16, columna C (el código de albarán).
 
 - Query: `note` (opcional) y `sheet` (opcional, no validada). Si `sheet` coincide con el nombre de una hoja, se usa esa. Si no, se usa la primera.
-- Body: `multipart/form-data` con el campo `file`. Solo `.xlsx` o `.xlsm`, no vacío, máximo 10 MB, y el binario tiene que ser un ZIP (`PK`).
+- Body: `multipart/form-data` con el campo `file` repetido, uno por archivo (`input type="file" multiple`). También acepta `file[]`. Cada archivo: solo `.xlsx` o `.xlsm`, no vacío, máximo 10 MB, y el binario tiene que ser un ZIP (`PK`).
 - Lectura de la hoja: empieza en la fila 29. La columna A es el SKU y la columna P es la cantidad. Después descarta la primera fila resultante y omite el SKU `TRANSPORTE`. La cantidad admite coma decimal, pero tiene que acabar en un entero positivo.
 
 Resultados:
 
-- `200`: `{ "ok": true, "count": number }`. `count` es el número de salidas insertadas.
+- `200`: `{ "ok": true, "count": number, "files": number }`. `count` es el total de salidas insertadas y `files` cuántos Excel se procesaron. Con varios archivos, el `error` de un fallo lleva delante el nombre del archivo.
 - `400`: `{ "error": "Content-Type debe ser multipart/form-data" }`.
 - `400`: `{ "error": "No se pudo leer el FormData" }`.
 - `400`: `{ "error": "Falta el campo file" }`.
@@ -484,4 +484,4 @@ Resultados:
 - `409`: `{ "error": "..." }` solo si el mensaje de la excepción contiene el texto `stock insuficiente`.
 - `422`: `{ "error": "..." }` para cualquier otro fallo al leer el libro o al escribir el lote, incluido un `CHECK constraint failed` de stock.
 
-La resta de stock solo afecta a una fila ya existente de ese producto en la ubicación 5. Si esa fila no existe, la salida puede insertarse igualmente y el stock no cambia.
+La resta de stock solo afecta a una fila ya existente de ese producto en la ubicación usada. Si esa fila no existe, la salida puede insertarse igualmente y el stock no cambia.
