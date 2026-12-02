@@ -2,7 +2,7 @@
   "$schema": "./node_modules/wrangler/config-schema.json",
   "compatibility_date": "2026-11-16",
   "compatibility_flags": ["global_fetch_strictly_public"],
-  "name": "frontend-sistema-inventario-2",
+  "name": "frontend-sistema-inventario",
   "main": "@astrojs/cloudflare/entrypoints/server",
   "assets": {
     "directory": "./dist",
@@ -11,9 +11,9 @@
   "observability": {
     "enabled": true,
   },
+  // Cambia API_URL por la URL pública del backend antes de desplegar.
   "vars": {
-    "API_URL": "",
-    "AUTH_ME_PATH": "/api/auth/me",
-    "AUTH_REFRESH_PATH": "/api/auth/refresh",
+    "API_URL": "https://backend-sistema-inventario.lifud-iberia.workers.dev",
+    "API_URL_DEV": "http://localhost:8787",
   },
 }

@@ -1,6 +1,9 @@
 ---
 import ItemMenuList from "./ItemMenuList.astro"
 import LogoSvg from "./LogoSvg.astro"
+
+const user = Astro.locals.user
+const initial = user?.email?.charAt(0).toUpperCase() ?? "?"
 ---
 
 <button
@@ -46,8 +49,8 @@ import LogoSvg from "./LogoSvg.astro"
     class="flex h-16 shrink-0 items-center justify-between gap-2 px-4 md:group-data-[collapsed=true]:justify-center md:group-data-[collapsed=true]:px-2"
   >
     <a
-      href="/"
-      aria-label="Ir al inicio"
+      href="/dashboard"
+      aria-label="Ir al dashboard"
       class="block w-44 shrink-0 text-white transition-opacity hover:opacity-80 md:group-data-[collapsed=true]:hidden"
     >
       <LogoSvg />
@@ -86,6 +89,62 @@ import LogoSvg from "./LogoSvg.astro"
   </div>
 
   <ItemMenuList />
+
+  <div class="mt-auto shrink-0 border-t border-white/10 p-3">
+    <div
+      class="flex items-center gap-3 rounded-xl bg-white/[0.03] p-2.5 md:group-data-[collapsed=true]:justify-center"
+      title={user?.email ?? "Sin sesión"}
+    >
+      <span
+        class="grid size-9 shrink-0 place-items-center rounded-full bg-amber-400/15 text-sm font-semibold text-amber-200"
+      >
+        {initial}
+      </span>
+      <div class="min-w-0 md:group-data-[collapsed=true]:hidden">
+        <p class="truncate text-sm font-medium text-stone-100">
+          {user?.email ?? "Invitado"}
+        </p>
+        <p
+          class="text-[11px] font-semibold tracking-[0.12em] text-stone-500 uppercase"
+        >
+          {user?.role ?? "sin sesión"}
+        </p>
+      </div>
+    </div>
+
+    {
+      user ? (
+        <button
+          id="logout"
+          type="button"
+          class="mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-xl px-3 text-sm font-medium text-stone-400 transition-colors hover:bg-white/5 hover:text-stone-100 focus-visible:ring-2 focus-visible:ring-amber-400/60 focus-visible:outline-none md:group-data-[collapsed=true]:px-0"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            class="size-4 shrink-0"
+            aria-hidden="true"
+          >
+            <path
+              d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span class="md:group-data-[collapsed=true]:hidden">Cerrar sesión</span>
+        </button>
+      ) : (
+        <a
+          href="/login"
+          class="mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-xl px-3 text-sm font-medium text-stone-400 transition-colors hover:bg-white/5 hover:text-stone-100 md:group-data-[collapsed=true]:px-0"
+        >
+          Iniciar sesión
+        </a>
+      )
+    }
+  </div>
 </nav>
 
 <script>
@@ -142,5 +201,12 @@ import LogoSvg from "./LogoSvg.astro"
 
   desktop.addEventListener("change", (event) => {
     if (event.matches) setMobileOpen(false)
+  })
+
+  const logout = document.getElementById("logout") as HTMLButtonElement | null
+  logout?.addEventListener("click", () => {
+    logout.disabled = true
+    logout.textContent = "Cerrando..."
+    window.location.replace("/logout")
   })
 </script>

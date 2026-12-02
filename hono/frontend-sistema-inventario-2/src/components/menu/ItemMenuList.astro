@@ -1,17 +1,34 @@
 ---
+import AdminIcon from "./icons/AdminIcon.astro"
 import DashboardIcon from "./icons/DashboardIcon.astro"
 import ItemMovementIcon from "./icons/ItemMovementIcon.astro"
 import ItemMenuCard from "./ItemMenuCard.astro"
-import MoreIcon from "./icons/MoreIcon.astro"
+import LocationIcon from "./icons/LocationIcon.astro"
 import ProductIcon from "./icons/ProductIcon.astro"
+import StockIcon from "./icons/StockIcon.astro"
+import TypeIcon from "./icons/TypeIcon.astro"
 
-const data = {
-  items: [
-    { title: "Dashboard", link: "/dashboard", icon: DashboardIcon },
-    { title: "Productos", link: "/", icon: ProductIcon },
-    { title: "Movimientos", link: "/", icon: ItemMovementIcon },
-    { title: "Otra cosa", link: "/", icon: MoreIcon },
-  ],
+const user = Astro.locals.user
+
+const items = [
+  { title: "Dashboard", link: "/dashboard", icon: DashboardIcon },
+  { title: "Productos", link: "/productos", icon: ProductIcon },
+  { title: "Stock", link: "/stock", icon: StockIcon },
+  { title: "Movimientos", link: "/movimientos", icon: ItemMovementIcon },
+  { title: "Almacenes", link: "/almacenes", icon: LocationIcon },
+  {
+    title: "Tipos de movimiento",
+    link: "/tipos-movimiento",
+    icon: TypeIcon,
+  },
+]
+
+if (user?.role === "admin") {
+  items.push({
+    title: "Administración",
+    link: "/admin",
+    icon: AdminIcon,
+  })
 }
 ---
 
@@ -23,12 +40,14 @@ const data = {
   </p>
 
   <ul class="flex flex-col gap-1">
-    {data.items.map(({ title, link, icon: Icon }) => (
-      <li>
-        <ItemMenuCard link={link} title={title}>
-          <Icon />
-        </ItemMenuCard>
-      </li>
-    ))}
+    {
+      items.map(({ title, link, icon: Icon }) => (
+        <li>
+          <ItemMenuCard link={link} title={title}>
+            <Icon />
+          </ItemMenuCard>
+        </li>
+      ))
+    }
   </ul>
 </div>

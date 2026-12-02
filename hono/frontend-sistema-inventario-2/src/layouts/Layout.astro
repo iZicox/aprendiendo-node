@@ -5,12 +5,21 @@ import "../styles/global.css"
 
 interface Props {
   title?: string
+  /** Oculta la barra lateral (landing pública, páginas de auth, etc.). */
+  bare?: boolean
 }
 
-const { title = "Sistema de inventario" } = Astro.props
+const { title = "Sistema de inventario", bare = false } = Astro.props
 const { pathname } = Astro.url
 const isAuthPage =
   pathname.startsWith("/login") || pathname.startsWith("/register")
+const showNavbar = !bare && !isAuthPage
+
+const mainClass = bare
+  ? "min-h-screen"
+  : isAuthPage
+    ? "flex min-h-screen items-center justify-center p-4 sm:p-8"
+    : "min-h-screen px-4 pt-20 pb-10 sm:px-6 md:px-8 md:pt-8 md:pb-12 md:pl-[288px] md:data-[collapsed=true]:pl-[108px]"
 ---
 
 <!doctype html>
@@ -21,23 +30,17 @@ const isAuthPage =
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" href="/favicon.ico" />
     <meta name="generator" content={Astro.generator} />
+    <meta
+      name="description"
+      content="Sistema de inventario: productos, stock, almacenes y movimientos."
+    />
     <title>{title}</title>
   </head>
   <body
-    class="min-h-screen overflow-x-hidden bg-stone-100 font-sans text-xl text-stone-900 antialiased"
+    class="min-h-screen overflow-x-hidden bg-stone-100 font-sans text-base text-stone-900 antialiased"
   >
-    {!isAuthPage && <Navbar />}
-    <main
-      id="main"
-      data-collapsed="false"
-      class:list={[
-        "min-h-screen transition-[padding-left] duration-300 ease-out",
-        isAuthPage
-          ? "flex items-center justify-center p-4 sm:p-8"
-          : "grid place-content-center justify-items-center gap-2",
-        !isAuthPage && "md:pl-64 md:data-[collapsed=true]:pl-[76px]",
-      ]}
-    >
+    {showNavbar && <Navbar />}
+    <main id="main" data-collapsed="false" class={mainClass}>
       <slot />
     </main>
   </body>

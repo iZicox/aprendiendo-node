@@ -1,0 +1,45 @@
+---
+import { cardClass } from "../../lib/styles"
+
+interface Props {
+  label: string
+  valueId: string
+  hint?: string
+  tone?: "amber" | "stone" | "emerald" | "sky"
+}
+
+const { label, valueId, hint, tone = "stone" } = Astro.props
+
+const tones = {
+  amber: "bg-amber-50 text-amber-700 ring-amber-200",
+  stone: "bg-stone-100 text-stone-700 ring-stone-200",
+  emerald: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  sky: "bg-sky-50 text-sky-700 ring-sky-200",
+}
+---
+
+<article class={`${cardClass} p-5`}>
+  <div class="flex items-start justify-between gap-3">
+    <div>
+      <p class="text-xs font-semibold tracking-[0.12em] text-stone-500 uppercase">
+        {label}
+      </p>
+      <p
+        id={valueId}
+        class="mt-2 text-3xl font-semibold tracking-tight text-stone-900"
+      >
+        —
+      </p>
+      {hint && <p class="mt-1 text-xs text-stone-500">{hint}</p>}
+    </div>
+    <span
+      class:list={[
+        "grid size-9 shrink-0 place-items-center rounded-xl ring-1 ring-inset",
+        tones[tone],
+      ]}
+      aria-hidden="true"
+    >
+      <slot />
+    </span>
+  </div>
+</article>

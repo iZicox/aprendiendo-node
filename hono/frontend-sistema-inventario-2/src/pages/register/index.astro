@@ -115,8 +115,6 @@ const linkClass =
 </AuthLayout>
 
 <script>
-  const API_URL = "http://localhost:8788"
-
   const form = document.getElementById("register-form") as HTMLFormElement
   const button = document.getElementById("register") as HTMLButtonElement
   const message = document.getElementById("mensaje") as HTMLDivElement
@@ -170,7 +168,7 @@ const linkClass =
     button.textContent = "Creando cuenta..."
 
     try {
-      const res = await fetch(`${API_URL}/api/auth/register`, {
+      const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",

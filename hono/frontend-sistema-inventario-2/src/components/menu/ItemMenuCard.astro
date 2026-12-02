@@ -6,8 +6,6 @@ interface Props {
 
 const { title, link } = Astro.props
 const pathname = Astro.url.pathname
-// Los enlaces provisionales apuntan a "/": no los marcamos activos para que
-// no se iluminen varios elementos a la vez. Al usar rutas reales funciona solo.
 const isActive =
   link !== "/" &&
   (pathname === link || pathname.startsWith(`${link}/`))

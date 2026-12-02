@@ -1,13 +1,234 @@
 ---
-import Welcome from '../components/Welcome.astro';
-import Layout from '../layouts/Layout.astro';
+import Layout from "../layouts/Layout.astro"
+import LogoSvg from "../components/menu/LogoSvg.astro"
 
-// Welcome to Astro! Wondering what to do next? Check out the Astro documentation at https://docs.astro.build
-// Don't want to use any of this? Delete everything in this file, the `assets`, `components`, and `layouts` directories, and start fresh.
+export const prerender = false
+
+const features = [
+  {
+    title: "Productos",
+    description:
+      "Da de alta tus SKU y consulta el stock total agregado de todas las ubicaciones.",
+  },
+  {
+    title: "Almacenes",
+    description:
+      "Organiza el inventario por ubicación y controla cuánto hay en cada una.",
+  },
+  {
+    title: "Movimientos",
+    description:
+      "Registra entradas, salidas, devoluciones, ajustes y transferencias entre almacenes.",
+  },
+  {
+    title: "Stock en tiempo real",
+    description:
+      "Consulta el inventario por producto, por almacén o por la combinación de ambos.",
+  },
+  {
+    title: "Carga desde Excel",
+    description:
+      "Sube albaranes .xlsx y registra salidas masivas de forma controlada.",
+  },
+  {
+    title: "Roles y seguridad",
+    description:
+      "Sesiones httpOnly y permisos de administrador para gestionar usuarios.",
+  },
+]
 ---
 
-<Layout>
-	<h1>Pagina de inicio</h1>
-	<button><a href="/dashboard">Ir al dashboard</a></button>
-	
+<Layout title="Sistema de inventario" bare>
+  <div class="relative isolate overflow-hidden bg-stone-950 text-white">
+    <div
+      aria-hidden="true"
+      class="pointer-events-none absolute -top-40 -right-32 size-[34rem] rounded-full bg-amber-400/15 blur-3xl"
+    >
+    </div>
+    <div
+      aria-hidden="true"
+      class="pointer-events-none absolute -bottom-56 -left-32 size-[38rem] rounded-full bg-amber-500/10 blur-3xl"
+    >
+    </div>
+
+    <header
+      class="relative mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-5 py-6 sm:px-8"
+    >
+      <a
+        href="/"
+        aria-label="Inicio"
+        class="block w-44 text-white transition-opacity hover:opacity-80 sm:w-52"
+      >
+        <LogoSvg />
+      </a>
+
+      <nav class="flex items-center gap-2" aria-label="Acceso">
+        <a
+          href="/login"
+          class="rounded-xl px-4 py-2.5 text-sm font-semibold text-stone-300 transition hover:bg-white/5 hover:text-white"
+        >
+          Iniciar sesión
+        </a>
+        <a
+          href="/register"
+          class="rounded-xl bg-amber-500 px-4 py-2.5 text-sm font-semibold text-stone-950 shadow-sm transition hover:bg-amber-400"
+        >
+          Crear cuenta
+        </a>
+      </nav>
+    </header>
+
+    <section
+      class="relative mx-auto grid w-full max-w-6xl gap-12 px-5 py-16 sm:px-8 sm:py-24 lg:grid-cols-[1.1fr_0.9fr] lg:items-center"
+    >
+      <div>
+        <p
+          class="text-[11px] font-semibold tracking-[0.2em] text-amber-300 uppercase"
+        >
+          Control de inventario
+        </p>
+        <h1
+          class="mt-4 max-w-2xl text-4xl font-semibold tracking-tight text-balance sm:text-5xl lg:text-6xl"
+        >
+          Todo tu inventario, en un solo lugar.
+        </h1>
+        <p class="mt-6 max-w-xl text-base leading-relaxed text-stone-400 sm:text-lg">
+          Gestiona productos, existencias, almacenes y movimientos desde un
+          panel claro y rápido. Sin hojas de cálculo sueltas y sin perder de
+          vista lo que hay en cada ubicación.
+        </p>
+
+        <div class="mt-8 flex flex-wrap items-center gap-3">
+          <a
+            href="/login"
+            class="inline-flex items-center justify-center rounded-xl bg-amber-500 px-5 py-3 text-sm font-semibold text-stone-950 shadow-sm transition hover:bg-amber-400"
+          >
+            Entrar al panel
+          </a>
+          <a
+            href="/register"
+            class="inline-flex items-center justify-center rounded-xl border border-white/15 px-5 py-3 text-sm font-semibold text-stone-200 transition hover:bg-white/5"
+          >
+            Crear una cuenta
+          </a>
+        </div>
+      </div>
+
+      <div class="relative">
+        <div
+          class="rounded-3xl border border-white/10 bg-white/[0.04] p-5 shadow-2xl shadow-black/30 backdrop-blur"
+        >
+          <div class="flex items-center justify-between gap-3">
+            <p class="text-sm font-semibold text-stone-200">
+              Resumen del inventario
+            </p>
+            <span
+              class="rounded-full bg-emerald-400/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-300"
+            >
+              Vista de ejemplo
+            </span>
+          </div>
+
+          <dl class="mt-5 grid grid-cols-2 gap-3">
+            <div class="rounded-2xl bg-stone-900/80 p-4">
+              <dt class="text-[11px] font-semibold tracking-wider text-stone-500 uppercase">
+                Productos
+              </dt>
+              <dd class="mt-1 text-2xl font-semibold text-white">1.248</dd>
+            </div>
+            <div class="rounded-2xl bg-stone-900/80 p-4">
+              <dt class="text-[11px] font-semibold tracking-wider text-stone-500 uppercase">
+                Unidades
+              </dt>
+              <dd class="mt-1 text-2xl font-semibold text-white">18.640</dd>
+            </div>
+            <div class="rounded-2xl bg-stone-900/80 p-4">
+              <dt class="text-[11px] font-semibold tracking-wider text-stone-500 uppercase">
+                Almacenes
+              </dt>
+              <dd class="mt-1 text-2xl font-semibold text-white">6</dd>
+            </div>
+            <div class="rounded-2xl bg-stone-900/80 p-4">
+              <dt class="text-[11px] font-semibold tracking-wider text-stone-500 uppercase">
+                Movimientos hoy
+              </dt>
+              <dd class="mt-1 text-2xl font-semibold text-white">42</dd>
+            </div>
+          </dl>
+
+          <div class="mt-4 rounded-2xl bg-stone-900/80 p-4">
+            <p class="text-[11px] font-semibold tracking-wider text-stone-500 uppercase">
+              Stock por almacén
+            </p>
+            <div class="mt-3 space-y-3">
+              {
+                [
+                  ["ALMACEN-1", 78],
+                  ["ALMACEN-2", 54],
+                  ["TIENDA-1", 31],
+                ].map(([label, width]) => (
+                  <div>
+                    <div class="flex items-center justify-between text-xs text-stone-400">
+                      <span>{label}</span>
+                      <span>{width}%</span>
+                    </div>
+                    <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10">
+                      <div
+                        class="h-full rounded-full bg-amber-400"
+                        style={`width: ${width}%`}
+                      />
+                    </div>
+                  </div>
+                ))
+              }
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="mx-auto w-full max-w-6xl px-5 py-16 sm:px-8">
+    <div class="max-w-2xl">
+      <p
+        class="text-[11px] font-semibold tracking-[0.2em] text-amber-700 uppercase"
+      >
+        Funcionalidades
+      </p>
+      <h2 class="mt-3 text-3xl font-semibold tracking-tight text-stone-900">
+        Lo que necesitas para controlar tu almacén
+      </h2>
+      <p class="mt-3 text-sm leading-relaxed text-stone-600">
+        La aplicación se conecta a la API de inventario mediante un proxy
+        same-origin y mantiene la sesión en cookies httpOnly.
+      </p>
+    </div>
+
+    <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {
+        features.map((feature) => (
+          <article class="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
+            <h3 class="text-base font-semibold text-stone-900">
+              {feature.title}
+            </h3>
+            <p class="mt-2 text-sm leading-relaxed text-stone-600">
+              {feature.description}
+            </p>
+          </article>
+        ))
+      }
+    </div>
+  </section>
+
+  <footer class="border-t border-stone-200 bg-stone-50">
+    <div
+      class="mx-auto flex w-full max-w-6xl flex-col items-start justify-between gap-3 px-5 py-6 text-xs text-stone-500 sm:flex-row sm:items-center sm:px-8"
+    >
+      <p>© {new Date().getFullYear()} · Sistema de inventario</p>
+      <div class="flex items-center gap-4">
+        <a class="hover:text-stone-800" href="/login">Iniciar sesión</a>
+        <a class="hover:text-stone-800" href="/register">Crear cuenta</a>
+      </div>
+    </div>
+  </footer>
 </Layout>

@@ -1,0 +1,1078 @@
+---
+import Layout from "../layouts/Layout.astro"
+import PageHeader from "../components/ui/PageHeader.astro"
+import SearchSelect from "../components/ui/SearchSelect.astro"
+import {
+  buttonGhost,
+  buttonPrimary,
+  buttonSecondary,
+  cardClass,
+  cardHeaderClass,
+  emptyStateClass,
+  inputClass,
+  labelClass,
+  tableClass,
+  tdClass,
+  thClass,
+} from "../lib/styles"
+---
+
+<Layout title="Movimientos · Sistema de inventario">
+  <div class="mx-auto w-full min-w-0 max-w-7xl">
+    <PageHeader
+      eyebrow="Operaciones"
+      title="Movimientos"
+      subtitle="Registra entradas, salidas y transferencias. El stock se actualiza en la misma operación."
+    >
+      <a href="/stock" class={buttonSecondary}>
+        Consultar stock
+      </a>
+    </PageHeader>
+
+    <div class="grid min-w-0 gap-5 lg:grid-cols-2">
+      <section class={`${cardClass} min-w-0 p-4 sm:p-5`}>
+        <h2 class="text-base font-semibold text-stone-900">
+          Registrar movimiento
+        </h2>
+        <p class="mt-1 text-sm text-stone-500">
+          Busca el producto, el almacén y el tipo escribiendo en cada campo.
+        </p>
+
+        <form id="movement-form" class="mt-5 space-y-4">
+          <SearchSelect
+            name="productId"
+            label="Producto"
+            source="products"
+            placeholder="Buscar producto por SKU..."
+            required
+          />
+          <div class="flex flex-wrap items-center gap-2">
+            <button id="scan-sku" type="button" class={buttonSecondary}>
+              Escanear QR
+            </button>
+            <p id="scan-sku-status" class="text-xs text-stone-500"></p>
+          </div>
+          <div
+            id="sku-scanner"
+            class="hidden overflow-hidden rounded-xl border border-stone-200 bg-stone-950"
+          >
+            <canvas id="qr-canvas" class="max-h-72 w-full bg-black"></canvas>
+            <div class="flex items-center justify-between gap-3 px-3 py-2">
+              <p class="text-xs text-stone-300">
+                Apunta la cámara al QR del SKU.
+              </p>
+              <button
+                id="scan-sku-stop"
+                type="button"
+                class="shrink-0 text-xs font-semibold text-amber-300"
+              >
+                Detener cámara
+              </button>
+            </div>
+          </div>
+          <SearchSelect
+            name="locationId"
+            label="Almacén"
+            source="locations"
+            placeholder="Buscar almacén..."
+            hint="Al elegir el producto, verás su stock en cada almacén."
+            required
+          />
+          <SearchSelect
+            name="typeCode"
+            label="Tipo de movimiento"
+            source="movement-types"
+            placeholder="Buscar tipo..."
+            hint="El signo del tipo decide si suma o resta stock."
+            required
+          />
+
+          <div class="grid min-w-0 gap-4 sm:grid-cols-2">
+            <div class="min-w-0">
+              <label for="movement-quantity" class={labelClass}>
+                Cantidad
+              </label>
+              <input
+                id="movement-quantity"
+                name="quantity"
+                type="number"
+                min="1"
+                step="1"
+                required
+                class={inputClass}
+                placeholder="1"
+              />
+            </div>
+            <div>
+              <label for="movement-note" class={labelClass}>
+                Nota (opcional)
+              </label>
+              <input
+                id="movement-note"
+                name="note"
+                type="text"
+                class={inputClass}
+                placeholder="Motivo del movimiento"
+              />
+            </div>
+          </div>
+
+          <div
+            id="movement-alert"
+            role="status"
+            aria-live="polite"
+            class="hidden rounded-xl border px-3.5 py-2.5 text-sm"
+          ></div>
+
+          <button
+            id="movement-submit"
+            type="submit"
+            class={`${buttonPrimary} w-full`}
+          >
+            Registrar movimiento
+          </button>
+        </form>
+      </section>
+
+      <section class={`${cardClass} min-w-0 p-4 sm:p-5`}>
+        <h2 class="text-base font-semibold text-stone-900">
+          Transferencia entre almacenes
+        </h2>
+        <p class="mt-1 text-sm text-stone-500">
+          Mueve unidades de un almacén a otro. Se crean dos movimientos con el
+          mismo identificador de transferencia.
+        </p>
+
+        <form id="transfer-form" class="mt-5 space-y-4">
+          <SearchSelect
+            name="transferProductId"
+            label="Producto"
+            source="products"
+            placeholder="Buscar producto por SKU..."
+            required
+          />
+          <div class="grid min-w-0 gap-4 sm:grid-cols-2">
+            <SearchSelect
+              name="fromLocationId"
+              label="Almacén de origen"
+              source="locations"
+              placeholder="Origen..."
+              hint="Al elegir el producto, verás su stock en cada origen."
+              required
+            />
+            <SearchSelect
+              name="toLocationId"
+              label="Almacén de destino"
+              source="locations"
+              placeholder="Destino..."
+              hint="Al elegir el producto, verás su stock en cada destino."
+              required
+            />
+          </div>
+
+          <div class="grid min-w-0 gap-4 sm:grid-cols-2">
+            <div class="min-w-0">
+              <label for="transfer-quantity" class={labelClass}>
+                Cantidad
+              </label>
+              <input
+                id="transfer-quantity"
+                name="quantity"
+                type="number"
+                min="1"
+                step="1"
+                required
+                class={inputClass}
+                placeholder="1"
+              />
+            </div>
+            <div>
+              <label for="transfer-note" class={labelClass}>
+                Nota (opcional)
+              </label>
+              <input
+                id="transfer-note"
+                name="note"
+                type="text"
+                class={inputClass}
+                placeholder="Motivo de la transferencia"
+              />
+            </div>
+          </div>
+
+          <div
+            id="transfer-alert"
+            role="status"
+            aria-live="polite"
+            class="hidden rounded-xl border px-3.5 py-2.5 text-sm"
+          ></div>
+
+          <button
+            id="transfer-submit"
+            type="submit"
+            class={`${buttonPrimary} w-full`}
+          >
+            Crear transferencia
+          </button>
+        </form>
+      </section>
+    </div>
+
+    <section class={`${cardClass} mt-5 min-w-0 p-4 sm:p-5`}>
+      <div class="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 class="text-base font-semibold text-stone-900">
+            Carga de salidas desde Excel
+          </h2>
+          <p class="mt-1 max-w-2xl text-sm text-stone-500">
+            Cada línea válida se registra como salida EXIT. Si no existe la
+            ubicación 3, se usa el único almacén. El código de albarán está en
+            el propio archivo, fila 16, columna C. Puedes subir varios Excel;
+            se procesan en orden y, si uno falla, los anteriores ya están guardados.
+          </p>
+        </div>
+      </div>
+
+      <form
+        id="excel-form"
+        class="mt-4 grid min-w-0 gap-4 lg:grid-cols-[1.4fr_0.7fr_auto] lg:items-end"
+      >
+        <div>
+          <label for="excel-file" class={labelClass}>
+            Archivos Excel
+          </label>
+          <input
+            id="excel-file"
+            name="file"
+            type="file"
+            accept=".xlsx,.xlsm"
+            multiple
+            required
+            class="block w-full min-w-0 max-w-full cursor-pointer rounded-xl border border-stone-300 bg-stone-50 px-3 py-2 text-sm text-stone-700 file:mr-3 file:rounded-lg file:border-0 file:bg-stone-200 file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-stone-700 hover:file:bg-stone-300"
+          />
+        </div>
+
+        <div>
+          <label for="excel-sheet" class={labelClass}>
+            Hoja
+          </label>
+          <input
+            id="excel-sheet"
+            name="sheet"
+            type="text"
+            class={inputClass}
+            placeholder="Primera hoja"
+          />
+        </div>
+
+        <button id="excel-submit" type="submit" class={buttonPrimary}>
+          Procesar Excel
+        </button>
+      </form>
+
+      <ul class="mt-4 grid gap-2 text-xs text-stone-600 sm:grid-cols-2 lg:grid-cols-4">
+        <li class="rounded-xl bg-stone-50 px-3 py-2.5 ring-1 ring-stone-200 ring-inset">
+          Empieza en la fila 29 y descarta la primera fila leída.
+        </li>
+        <li class="rounded-xl bg-stone-50 px-3 py-2.5 ring-1 ring-stone-200 ring-inset">
+          Columna A: SKU. Columna P: cantidad entera. Albarán: fila 16, columna C.
+        </li>
+        <li class="rounded-xl bg-stone-50 px-3 py-2.5 ring-1 ring-stone-200 ring-inset">
+          Omite el SKU TRANSPORTE. Solo .xlsx o .xlsm, máximo 10 MB por archivo.
+        </li>
+        <li class="rounded-xl bg-stone-50 px-3 py-2.5 ring-1 ring-stone-200 ring-inset">
+          La hoja es opcional y se aplica a todos. Si no coincide, se usa la primera.
+        </li>
+      </ul>
+
+      <div
+        id="excel-alert"
+        role="status"
+        aria-live="polite"
+        class="mt-3 hidden rounded-xl border px-3.5 py-2.5 text-sm"
+      ></div>
+    </section>
+
+    <section id="movements-panel" class={`${cardClass} mt-5 min-w-0`}>
+      <div class={cardHeaderClass}>
+        <div>
+          <h2 class="text-base font-semibold text-stone-900">
+            Historial de movimientos
+          </h2>
+          <p id="movements-count" class="text-xs text-stone-500">
+            Cargando movimientos...
+          </p>
+        </div>
+      </div>
+
+      <div
+        id="movement-filters"
+        class="grid min-w-0 gap-4 border-b border-stone-100 px-4 py-4 md:grid-cols-4 md:items-end"
+      >
+        <SearchSelect
+          name="filterProduct"
+          label="Producto"
+          source="products"
+          placeholder="Todos los productos"
+          hint="Filtra el historial por producto."
+        />
+        <SearchSelect
+          name="filterLocation"
+          label="Almacén"
+          source="locations"
+          placeholder="Todos los almacenes"
+          hint="Filtra el historial por almacén."
+        />
+        <SearchSelect
+          name="filterType"
+          label="Tipo"
+          source="movement-types"
+          placeholder="Todos los tipos"
+          hint="Filtra el historial por tipo."
+        />
+        <button
+          id="clear-filters"
+          type="button"
+          class={`${buttonSecondary} w-full md:w-auto`}
+        >
+          Limpiar filtros
+        </button>
+      </div>
+
+      <div
+        id="movements-alert"
+        role="status"
+        aria-live="polite"
+        class="mx-4 mt-4 hidden rounded-xl border px-3.5 py-2.5 text-sm"
+      ></div>
+
+      <ul id="movements-cards" class="divide-y divide-stone-100 md:hidden"></ul>
+
+      <div class="hidden min-w-0 overflow-x-auto md:block">
+        <table class={tableClass}>
+          <thead>
+            <tr>
+              <th class={thClass}>Fecha</th>
+              <th class={thClass}>Tipo</th>
+              <th class={thClass}>Producto</th>
+              <th class={thClass}>Almacén</th>
+              <th class={thClass}>Cantidad</th>
+              <th class={thClass}>Nota</th>
+              <th class={thClass}>Transferencia</th>
+            </tr>
+          </thead>
+          <tbody id="movements-body">
+            <tr>
+              <td
+                colspan="7"
+                class="px-4 py-10 text-center text-sm text-stone-500"
+              >
+                Cargando movimientos...
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div id="movements-empty" class={`${emptyStateClass} hidden`}>
+        <p class="font-medium text-stone-700">
+          No hay movimientos que mostrar.
+        </p>
+        <p>Registra el primero con el formulario de arriba.</p>
+      </div>
+
+      <div class="flex flex-col items-center justify-between gap-3 border-t border-stone-100 px-4 py-3 sm:flex-row">
+        <p id="movements-range" class="text-xs text-stone-500">
+          —
+        </p>
+        <div class="flex flex-wrap items-center justify-center gap-2">
+          <button
+            id="movements-prev"
+            type="button"
+            class={buttonSecondary}
+            disabled
+          >
+            Anterior
+          </button>
+          <span
+            id="movements-page"
+            class="min-w-16 text-center text-xs font-semibold text-stone-600"
+          >
+            1 / 1
+          </span>
+          <button
+            id="movements-next"
+            type="button"
+            class={buttonSecondary}
+            disabled
+          >
+            Siguiente
+          </button>
+        </div>
+      </div>
+    </section>
+  </div>
+</Layout>
+
+<dialog
+  id="transfer-dialog"
+  class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-stone-200 bg-white p-0 shadow-2xl backdrop:bg-stone-950/40 backdrop:backdrop-blur-sm"
+>
+  <div class="p-5">
+    <div class="flex items-start justify-between gap-3">
+      <div>
+        <h2 class="text-base font-semibold text-stone-900">
+          Detalle de transferencia
+        </h2>
+        <p id="transfer-dialog-id" class="mt-1 text-sm text-stone-500"></p>
+      </div>
+      <button
+        id="transfer-dialog-close"
+        type="button"
+        class="grid size-8 place-items-center rounded-lg text-stone-400 transition hover:bg-stone-100 hover:text-stone-700"
+        aria-label="Cerrar"
+      >
+        <svg viewBox="0 0 24 24" fill="none" class="size-4" aria-hidden="true">
+          <path
+            d="M6 6l12 12M18 6L6 18"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
+    </div>
+
+    <div id="transfer-dialog-body" class="mt-4">
+      <p class="text-sm text-stone-500">Cargando...</p>
+    </div>
+  </div>
+</dialog>
+
+<script>
+  import {
+    apiGet,
+    apiPost,
+    apiUpload,
+    fetchAllPages,
+    getErrorMessage,
+  } from "../lib/api-client"
+  import type { Movement, StockRow, TransferMovement } from "../lib/types"
+  import {
+    refreshSearchSelects,
+    SearchSelectElement,
+  } from "../scripts/search-select"
+  import { startQrScan, stopQrScan } from "../scripts/qr-scanner"
+  import { buttonGhost, tdClass } from "../lib/styles"
+  import {
+    debounce,
+    escapeHtml,
+    formatNumber,
+    queryValue,
+    setAlert,
+    setBusy,
+  } from "../lib/ui"
+
+  const movementForm = document.getElementById(
+    "movement-form",
+  ) as HTMLFormElement
+  const movementAlert = document.getElementById(
+    "movement-alert",
+  ) as HTMLDivElement
+  const movementSubmit = document.getElementById(
+    "movement-submit",
+  ) as HTMLButtonElement
+
+  const transferForm = document.getElementById(
+    "transfer-form",
+  ) as HTMLFormElement
+  const transferAlert = document.getElementById(
+    "transfer-alert",
+  ) as HTMLDivElement
+  const transferSubmit = document.getElementById(
+    "transfer-submit",
+  ) as HTMLButtonElement
+
+  const excelForm = document.getElementById("excel-form") as HTMLFormElement
+  const excelAlert = document.getElementById("excel-alert") as HTMLDivElement
+  const excelSubmit = document.getElementById(
+    "excel-submit",
+  ) as HTMLButtonElement
+  const excelFile = document.getElementById("excel-file") as HTMLInputElement
+
+  const movementsAlert = document.getElementById(
+    "movements-alert",
+  ) as HTMLDivElement
+  const panel = document.getElementById("movements-panel") as HTMLElement
+  const body = document.getElementById(
+    "movements-body",
+  ) as HTMLTableSectionElement
+  const cards = document.getElementById("movements-cards") as HTMLUListElement
+  const empty = document.getElementById("movements-empty") as HTMLDivElement
+  const count = document.getElementById(
+    "movements-count",
+  ) as HTMLParagraphElement
+  const range = document.getElementById(
+    "movements-range",
+  ) as HTMLParagraphElement
+  const pageLabel = document.getElementById("movements-page") as HTMLSpanElement
+  const prev = document.getElementById("movements-prev") as HTMLButtonElement
+  const next = document.getElementById("movements-next") as HTMLButtonElement
+  const clearFilters = document.getElementById(
+    "clear-filters",
+  ) as HTMLButtonElement
+  const filters = document.getElementById("movement-filters") as HTMLDivElement
+
+  const dialog = document.getElementById("transfer-dialog") as HTMLDialogElement
+  const dialogId = document.getElementById(
+    "transfer-dialog-id",
+  ) as HTMLParagraphElement
+  const dialogBody = document.getElementById(
+    "transfer-dialog-body",
+  ) as HTMLDivElement
+  const dialogClose = document.getElementById(
+    "transfer-dialog-close",
+  ) as HTMLButtonElement
+
+  let movements: Movement[] = []
+  let filtered: Movement[] = []
+  let page = 1
+  const pageSize = 20
+
+  const locationSelects = (form: HTMLFormElement) => [
+    ...form.querySelectorAll<SearchSelectElement>(
+      'search-select[source="locations"]',
+    ),
+  ]
+
+  const showProductStock = async (
+    form: HTMLFormElement,
+    productId: string,
+    sku: string,
+  ) => {
+    const selects = locationSelects(form)
+
+    if (!productId) {
+      selects.forEach((select) => select.showLocationStock(null))
+      return
+    }
+
+    try {
+      const rows = await apiGet<StockRow[]>(`/stock/products/${productId}`)
+      const quantities = new Map<string, number>()
+
+      for (const row of rows) {
+        quantities.set(String(row.locationId), row.quantity)
+      }
+
+      selects.forEach((select) => select.showLocationStock(quantities, sku))
+    } catch (error) {
+      selects.forEach((select) => select.showLocationStock(null))
+      setAlert(
+        form === movementForm ? movementAlert : transferAlert,
+        getErrorMessage(error),
+        "error",
+      )
+    }
+  }
+
+  const resetSearchSelects = (form: HTMLFormElement) => {
+    form
+      .querySelectorAll<SearchSelectElement>("search-select")
+      .forEach((el) => {
+        el.clear(false)
+        if (el.source === "locations") el.showLocationStock(null)
+      })
+  }
+
+  const render = () => {
+    const totalPage = Math.max(1, Math.ceil(filtered.length / pageSize))
+    page = Math.min(page, totalPage)
+
+    const start = (page - 1) * pageSize
+    const items = filtered.slice(start, start + pageSize)
+
+    if (!filtered.length) {
+      body.innerHTML = ""
+      cards.innerHTML = ""
+      empty.innerHTML = movements.length
+        ? `<p class="font-medium text-stone-700">No hay movimientos que coincidan con los filtros.</p><p>Prueba con otros filtros o límpialos.</p>`
+        : `<p class="font-medium text-stone-700">No hay movimientos que mostrar.</p><p>Registra el primero con el formulario de arriba.</p>`
+      empty.classList.remove("hidden")
+    } else {
+      empty.classList.add("hidden")
+      cards.innerHTML = items
+        .map((movement) => {
+          const positive = movement.type.sign === 1
+          const signClass = positive
+            ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+            : "bg-red-50 text-red-700 ring-red-200"
+          return `
+            <li class="flex items-start gap-3 px-4 py-3.5">
+              <span class="grid size-9 shrink-0 place-items-center rounded-xl text-sm font-semibold ring-1 ring-inset ${signClass}">
+                ${positive ? "+" : "−"}
+              </span>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-start justify-between gap-2">
+                  <p class="text-sm font-medium break-all text-stone-900">${escapeHtml(movement.product.sku)}</p>
+                  <span class="shrink-0 text-sm font-semibold ${positive ? "text-emerald-700" : "text-red-700"}">
+                    ${positive ? "+" : "−"}${formatNumber(movement.quantity)}
+                  </span>
+                </div>
+                <p class="mt-0.5 text-xs break-words text-stone-500">
+                  ${escapeHtml(movement.type.code)} · ${escapeHtml(movement.location.name)}
+                </p>
+                <p class="mt-0.5 text-xs text-stone-400">${escapeHtml(movement.createdAt)}</p>
+                ${
+                  movement.note
+                    ? `<p class="mt-1 text-xs break-words text-stone-500">${escapeHtml(movement.note)}</p>`
+                    : ""
+                }
+                ${
+                  movement.transferId
+                    ? `<button type="button" class="${buttonGhost} mt-2" data-transfer-id="${escapeHtml(movement.transferId)}">Ver transferencia</button>`
+                    : ""
+                }
+              </div>
+            </li>
+          `
+        })
+        .join("")
+      body.innerHTML = items
+        .map((movement) => {
+          const positive = movement.type.sign === 1
+          return `
+            <tr class="transition-colors hover:bg-stone-50/80">
+              <td class="${tdClass} whitespace-nowrap text-stone-500">${escapeHtml(movement.createdAt)}</td>
+              <td class="${tdClass}">
+                <span class="font-semibold text-stone-900">${escapeHtml(movement.type.code)}</span>
+                <span class="ml-1 text-xs font-semibold ${positive ? "text-emerald-600" : "text-red-600"}">
+                  ${positive ? "+1" : "-1"}
+                </span>
+                <span class="mt-0.5 block max-w-48 truncate text-xs text-stone-400" title="${escapeHtml(movement.type.name)}">
+                  ${escapeHtml(movement.type.name)}
+                </span>
+              </td>
+              <td class="${tdClass}">
+                <span class="font-medium text-stone-800">${escapeHtml(movement.product.sku)}</span>
+              </td>
+              <td class="${tdClass} text-stone-600">${escapeHtml(movement.location.name)}</td>
+              <td class="${tdClass}">
+                <span class="font-semibold ${positive ? "text-emerald-700" : "text-red-700"}">
+                  ${positive ? "+" : "−"}${formatNumber(movement.quantity)}
+                </span>
+              </td>
+              <td class="${tdClass} max-w-48 truncate text-stone-500" title="${escapeHtml(movement.note ?? "")}">
+                ${escapeHtml(movement.note || "—")}
+              </td>
+              <td class="${tdClass}">
+                ${
+                  movement.transferId
+                    ? `<button type="button" class="${buttonGhost}" data-transfer-id="${escapeHtml(movement.transferId)}">Ver</button>`
+                    : '<span class="text-stone-400">—</span>'
+                }
+              </td>
+            </tr>
+          `
+        })
+        .join("")
+    }
+
+    count.textContent = `${formatNumber(filtered.length)} movimiento${filtered.length === 1 ? "" : "s"}`
+    range.textContent = filtered.length
+      ? `Mostrando ${start + 1}–${Math.min(start + pageSize, filtered.length)} de ${formatNumber(filtered.length)}`
+      : "Sin resultados"
+    pageLabel.textContent = `${page} / ${totalPage}`
+    prev.disabled = page <= 1
+    next.disabled = page >= totalPage
+  }
+
+  const applyFilters = () => {
+    const productId = (
+      document.querySelector(
+        'input[name="filterProduct"]',
+      ) as HTMLInputElement | null
+    )?.value
+    const locationId = (
+      document.querySelector(
+        'input[name="filterLocation"]',
+      ) as HTMLInputElement | null
+    )?.value
+    const typeCode = (
+      document.querySelector(
+        'input[name="filterType"]',
+      ) as HTMLInputElement | null
+    )?.value
+
+    filtered = movements.filter((movement) => {
+      if (productId && String(movement.product.id) !== productId) return false
+      if (locationId && String(movement.location.id) !== locationId)
+        return false
+      if (typeCode && movement.type.code !== typeCode) return false
+      return true
+    })
+
+    page = 1
+    render()
+  }
+
+  async function loadMovements() {
+    body.innerHTML = `
+      <tr><td colspan="7" class="px-4 py-10 text-center text-sm text-stone-500">Cargando movimientos...</td></tr>
+    `
+    cards.innerHTML = `<li class="px-4 py-8 text-center text-sm text-stone-500">Cargando movimientos...</li>`
+    empty.classList.add("hidden")
+
+    try {
+      movements = await fetchAllPages<Movement>("/movements")
+      applyFilters()
+    } catch (error) {
+      body.innerHTML = ""
+      cards.innerHTML = ""
+      count.textContent = "No se pudo cargar el historial"
+      setAlert(movementsAlert, getErrorMessage(error), "error")
+    }
+  }
+
+  movementForm.addEventListener("submit", async (event) => {
+    event.preventDefault()
+    setAlert(movementAlert, null)
+
+    const productId = queryValue(movementForm, "productId")
+    const locationId = queryValue(movementForm, "locationId")
+    const typeCode = queryValue(movementForm, "typeCode")
+    const quantity = Number(
+      (movementForm.querySelector('input[name="quantity"]') as HTMLInputElement)
+        .value,
+    )
+    const note = (
+      movementForm.querySelector('input[name="note"]') as HTMLInputElement
+    ).value.trim()
+
+    if (!productId || !locationId || !typeCode) {
+      setAlert(
+        movementAlert,
+        "Selecciona un producto, un almacén y un tipo de movimiento.",
+        "error",
+      )
+      return
+    }
+
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+      setAlert(
+        movementAlert,
+        "La cantidad debe ser un entero mayor que 0.",
+        "error",
+      )
+      return
+    }
+
+    setBusy(movementSubmit, true, "Registrando...")
+
+    try {
+      const result = await apiPost<{ id: number }>("/movements", {
+        productId: Number(productId),
+        locationId: Number(locationId),
+        typeCode,
+        quantity,
+        note: note || undefined,
+      })
+
+      movementForm.reset()
+      resetSearchSelects(movementForm)
+      setAlert(
+        movementAlert,
+        `Movimiento #${result.id} registrado correctamente.`,
+        "success",
+      )
+      await loadMovements()
+      refreshSearchSelects("products")
+    } catch (error) {
+      setAlert(movementAlert, getErrorMessage(error), "error")
+    } finally {
+      setBusy(movementSubmit, false)
+    }
+  })
+
+  transferForm.addEventListener("submit", async (event) => {
+    event.preventDefault()
+    setAlert(transferAlert, null)
+
+    const productId = queryValue(transferForm, "transferProductId")
+    const fromLocationId = queryValue(transferForm, "fromLocationId")
+    const toLocationId = queryValue(transferForm, "toLocationId")
+    const quantity = Number(
+      (transferForm.querySelector('input[name="quantity"]') as HTMLInputElement)
+        .value,
+    )
+    const note = (
+      transferForm.querySelector('input[name="note"]') as HTMLInputElement
+    ).value.trim()
+
+    if (!productId || !fromLocationId || !toLocationId) {
+      setAlert(
+        transferAlert,
+        "Selecciona el producto y los almacenes de origen y destino.",
+        "error",
+      )
+      return
+    }
+
+    if (fromLocationId === toLocationId) {
+      setAlert(
+        transferAlert,
+        "El almacén de origen y el de destino deben ser distintos.",
+        "error",
+      )
+      return
+    }
+
+    if (!Number.isInteger(quantity) || quantity <= 0) {
+      setAlert(
+        transferAlert,
+        "La cantidad debe ser un entero mayor que 0.",
+        "error",
+      )
+      return
+    }
+
+    setBusy(transferSubmit, true, "Transfiriendo...")
+
+    try {
+      const result = await apiPost<{
+        transferId: string
+        outId: number
+        inId: number
+      }>("/movements/transfers", {
+        productId: Number(productId),
+        fromLocationId: Number(fromLocationId),
+        toLocationId: Number(toLocationId),
+        quantity,
+        note: note || undefined,
+      })
+
+      transferForm.reset()
+      resetSearchSelects(transferForm)
+      setAlert(
+        transferAlert,
+        `Transferencia ${result.transferId} creada (movimientos #${result.outId} y #${result.inId}).`,
+        "success",
+      )
+      await loadMovements()
+      refreshSearchSelects("products")
+    } catch (error) {
+      setAlert(transferAlert, getErrorMessage(error), "error")
+    } finally {
+      setBusy(transferSubmit, false)
+    }
+  })
+
+  excelForm.addEventListener("submit", async (event) => {
+    event.preventDefault()
+    setAlert(excelAlert, null)
+
+    const files = [...(excelFile.files ?? [])]
+    if (files.length === 0) {
+      setAlert(
+        excelAlert,
+        "Selecciona al menos un archivo .xlsx o .xlsm.",
+        "error",
+      )
+      return
+    }
+
+    const formData = new FormData()
+    for (const file of files) formData.append("file", file)
+
+    const params = new URLSearchParams()
+    const sheet = (
+      excelForm.querySelector('input[name="sheet"]') as HTMLInputElement
+    ).value.trim()
+    if (sheet) params.set("sheet", sheet)
+
+    setBusy(excelSubmit, true, "Procesando...")
+
+    try {
+      const result = await apiUpload<{ ok: true; count: number; files: number }>(
+        `/excel${params.size ? `?${params}` : ""}`,
+        formData,
+      )
+
+      excelForm.reset()
+      setAlert(
+        excelAlert,
+        `${result.files} Excel procesados: ${result.count} salidas registradas.`,
+        "success",
+      )
+      await loadMovements()
+      refreshSearchSelects("products")
+    } catch (error) {
+      setAlert(excelAlert, getErrorMessage(error), "error")
+    } finally {
+      setBusy(excelSubmit, false)
+    }
+  })
+
+  filters.addEventListener(
+    "search-select-change",
+    debounce(() => applyFilters(), 100),
+  )
+
+  clearFilters.addEventListener("click", () => {
+    filters
+      .querySelectorAll<SearchSelectElement>("search-select")
+      .forEach((el) => {
+        el.clear(false)
+      })
+    applyFilters()
+  })
+
+  panel.addEventListener("click", async (event) => {
+    const target = (event.target as HTMLElement).closest<HTMLButtonElement>(
+      "[data-transfer-id]",
+    )
+    if (!target) return
+
+    const transferId = target.dataset.transferId ?? ""
+    dialogId.textContent = `ID: ${transferId}`
+    dialogBody.innerHTML = `<p class="text-sm text-stone-500">Cargando...</p>`
+    if (!dialog.open) dialog.showModal()
+
+    try {
+      const rows = await apiGet<TransferMovement[]>(
+        `/movements/transfers/${encodeURIComponent(transferId)}`,
+      )
+
+      if (!rows.length) {
+        dialogBody.innerHTML = `<p class="text-sm text-stone-500">No se encontraron movimientos para esta transferencia.</p>`
+        return
+      }
+
+      dialogBody.innerHTML = `
+        <ul class="divide-y divide-stone-100 rounded-xl border border-stone-200">
+          ${rows
+            .map(
+              (row) => `
+                <li class="flex items-center justify-between gap-3 px-3.5 py-3">
+                  <div>
+                    <p class="text-sm font-semibold text-stone-900">${escapeHtml(row.typeCode)}</p>
+                    <p class="text-xs text-stone-500">${escapeHtml(row.location.code)} · ${escapeHtml(row.createdAt)}</p>
+                  </div>
+                  <span class="text-sm font-semibold text-stone-900">${formatNumber(row.quantity)} uds.</span>
+                </li>
+              `,
+            )
+            .join("")}
+        </ul>
+        <p class="mt-3 text-xs text-stone-500">
+          Producto: ${escapeHtml(rows[0]?.sku ?? "")}
+        </p>
+      `
+    } catch (error) {
+      dialogBody.innerHTML = `<p class="text-sm text-red-600">${escapeHtml(getErrorMessage(error))}</p>`
+    }
+  })
+
+  dialogClose.addEventListener("click", () => dialog.close())
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close()
+  })
+
+  prev.addEventListener("click", () => {
+    if (page > 1) {
+      page -= 1
+      render()
+    }
+  })
+  next.addEventListener("click", () => {
+    const totalPage = Math.max(1, Math.ceil(filtered.length / pageSize))
+    if (page < totalPage) {
+      page += 1
+      render()
+    }
+  })
+
+  const scanButton = document.getElementById("scan-sku") as HTMLButtonElement
+  const scanStop = document.getElementById("scan-sku-stop") as HTMLButtonElement
+  const scanPanel = document.getElementById("sku-scanner") as HTMLDivElement
+  const scanStatus = document.getElementById(
+    "scan-sku-status",
+  ) as HTMLParagraphElement
+  const productSelect = movementForm.querySelector<SearchSelectElement>(
+    'search-select[name="productId"]',
+  )
+
+  scanButton.addEventListener("click", async () => {
+    scanStatus.textContent = "Encendiendo cámara..."
+    scanPanel.classList.remove("hidden")
+
+    try {
+      await startQrScan(async (text) => {
+        scanPanel.classList.add("hidden")
+        const matched = await productSelect?.fillFromText(text)
+        scanStatus.textContent = matched
+          ? `SKU ${text} seleccionado.`
+          : `Código leído: ${text}. No coincide con un SKU del listado.`
+      })
+      scanStatus.textContent = "Cámara encendida. Apunta al QR."
+    } catch (error) {
+      stopQrScan()
+      scanPanel.classList.add("hidden")
+      const name = error instanceof DOMException ? error.name : ""
+      scanStatus.textContent =
+        name === "NotAllowedError"
+          ? "Permiso de cámara denegado."
+          : name === "NotFoundError"
+            ? "No se encontró una cámara."
+            : getErrorMessage(error)
+    }
+  })
+
+  scanStop.addEventListener("click", () => {
+    stopQrScan()
+    scanPanel.classList.add("hidden")
+    scanStatus.textContent = "Cámara detenida."
+  })
+
+  movementForm.addEventListener("search-select-change", (event) => {
+    const select = event.target
+    if (
+      !(select instanceof SearchSelectElement) ||
+      select.source !== "products"
+    ) {
+      return
+    }
+
+    const detail = (
+      event as CustomEvent<{ value: string; option: { label: string } | null }>
+    ).detail
+
+    void showProductStock(
+      movementForm,
+      detail.value,
+      detail.option?.label ?? "",
+    )
+  })
+
+  transferForm.addEventListener("search-select-change", (event) => {
+    const select = event.target
+    if (
+      !(select instanceof SearchSelectElement) ||
+      select.source !== "products"
+    ) {
+      return
+    }
+
+    const detail = (
+      event as CustomEvent<{ value: string; option: { label: string } | null }>
+    ).detail
+
+    void showProductStock(
+      transferForm,
+      detail.value,
+      detail.option?.label ?? "",
+    )
+  })
+
+  void loadMovements()
+</script>

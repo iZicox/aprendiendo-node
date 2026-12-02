@@ -1,0 +1,36 @@
+---
+interface Props {
+  name: string
+  label: string
+  source: "products" | "locations" | "movement-types"
+  placeholder?: string
+  value?: string
+  hint?: string
+  required?: boolean
+}
+
+const {
+  name,
+  label,
+  source,
+  placeholder = "Escribe para buscar...",
+  value,
+  hint = "Escribe para filtrar las opciones.",
+  required = false,
+} = Astro.props
+---
+
+<search-select
+  name={name}
+  label={label}
+  source={source}
+  placeholder={placeholder}
+  value={value}
+  hint={hint}
+  required={required ? "true" : undefined}
+  class="block"
+></search-select>
+
+<script>
+  import "../../scripts/search-select"
+</script>

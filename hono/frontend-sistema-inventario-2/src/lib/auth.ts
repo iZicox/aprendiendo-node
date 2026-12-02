@@ -1,41 +1,70 @@
-const API_URL = "http://localhost:8788"
+import type { User } from "./types"
+import { getSetCookieValue, readSetCookies } from "./cookies"
+import { getApiBaseUrl } from "./api-url"
 
-// crear el tipo de la respuesta del /me
-export interface User {
-  id: number
-  email: string
-  role: string
-  exp: number
+export interface RefreshResult {
+  ok: boolean
+  user: User | null
+  setCookies: string[]
 }
 
-export async function getUser(accessToken: string): Promise<User | null> {
-  let res: Response
+async function parseUser(res: Response): Promise<User | null> {
+  if (!res.ok) return null
 
-  try {
-    // peticion
-    res = await fetch(`${API_URL}/api/auth/me`, {
-      method: "GET",
-      headers: { Cookie: `accessToken=${accessToken}` },
-      signal: AbortSignal.timeout(5000),
-    })
-  } catch (err) {
-    // captura de error en el fetch
-    console.error("[auth] API no disponible o timeout:", err)
-    return null
-  }
-
-  // captura de error si la respuesta no es un 2xx
-  if (!res.ok) {
-    const body = await res.text().catch(() => "")
-    console.warn(`[auth] /me respondio ${res.status}:`, body)
-    return null
-  }
-
-  // captura de error si el json no es de tipo User
   try {
     return (await res.json()) as User
-  } catch (err) {
-    console.error("[auth] respuesta no es JSON valido:", err)
+  } catch {
     return null
+  }
+}
+
+/** Pide /api/auth/me al backend reenviando la cookie del access token. */
+export async function getUser(accessToken: string): Promise<User | null> {
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/api/auth/me`, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Cookie: `accessToken=${accessToken}`,
+      },
+      signal: AbortSignal.timeout(5000),
+    })
+
+    return await parseUser(res)
+  } catch (error) {
+    console.error("[auth] No se pudo consultar /me:", error)
+    return null
+  }
+}
+
+/**
+ * Rota la sesión usando la cookie refreshToken. Devuelve también los
+ * Set-Cookie del backend para que el middleware los reenvíe al navegador.
+ */
+export async function refreshSession(
+  refreshToken: string,
+): Promise<RefreshResult> {
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/api/auth/refresh`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        Cookie: `refreshToken=${refreshToken}`,
+      },
+      signal: AbortSignal.timeout(5000),
+    })
+
+    const setCookies = readSetCookies(res.headers)
+    if (!res.ok) {
+      return { ok: false, user: null, setCookies }
+    }
+
+    const accessToken = getSetCookieValue(setCookies, "accessToken")
+    const user = accessToken ? await getUser(accessToken) : null
+
+    return { ok: user !== null, user, setCookies }
+  } catch (error) {
+    console.error("[auth] No se pudo refrescar la sesión:", error)
+    return { ok: false, user: null, setCookies: [] }
   }
 }

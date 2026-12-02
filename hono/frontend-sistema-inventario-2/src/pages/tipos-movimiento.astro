@@ -1,0 +1,470 @@
+---
+import Layout from "../layouts/Layout.astro"
+import PageHeader from "../components/ui/PageHeader.astro"
+import {
+  buttonDanger,
+  buttonGhost,
+  buttonPrimary,
+  buttonSecondary,
+  cardClass,
+  cardHeaderClass,
+  emptyStateClass,
+  inputClass,
+  labelClass,
+  tableClass,
+  tdClass,
+  thClass,
+} from "../lib/styles"
+---
+
+<Layout title="Tipos de movimiento · Sistema de inventario">
+  <div class="mx-auto w-full min-w-0 max-w-7xl">
+    <PageHeader
+      eyebrow="Configuración"
+      title="Tipos de movimiento"
+      subtitle="Define los tipos que se usan al registrar movimientos. El signo +1 suma stock y el -1 lo resta."
+    >
+      <button id="reload-types" type="button" class={buttonSecondary}>
+        Recargar
+      </button>
+    </PageHeader>
+
+    <div
+      id="types-alert"
+      role="status"
+      aria-live="polite"
+      class="mb-5 hidden rounded-xl border px-3.5 py-2.5 text-sm"
+    >
+    </div>
+
+    <div class="grid min-w-0 gap-5 lg:grid-cols-[0.8fr_1.7fr] lg:items-start">
+      <section class={`${cardClass} min-w-0 p-4 sm:p-5 lg:sticky lg:top-6`}>
+        <h2 class="text-base font-semibold text-stone-900">
+          Nuevo tipo de movimiento
+        </h2>
+        <p class="mt-1 text-sm text-stone-500">
+          El código se guarda en mayúsculas y no se puede editar después.
+        </p>
+
+        <form id="type-form" class="mt-5 space-y-4">
+          <div>
+            <label for="type-code" class={labelClass}>Código</label>
+            <input
+              id="type-code"
+              name="code"
+              type="text"
+              required
+              autocomplete="off"
+              placeholder="ENTRY"
+              class={inputClass}
+            />
+          </div>
+
+          <div>
+            <label for="type-description" class={labelClass}>Descripción</label>
+            <input
+              id="type-description"
+              name="description"
+              type="text"
+              required
+              autocomplete="off"
+              placeholder="Entrada de mercancía"
+              class={inputClass}
+            />
+          </div>
+
+          <div>
+            <label for="type-sign" class={labelClass}>Efecto en stock</label>
+            <select id="type-sign" name="sign" class={inputClass}>
+              <option value="1">+1 · Suma stock</option>
+              <option value="-1">-1 · Resta stock</option>
+            </select>
+          </div>
+
+          <button id="type-submit" type="submit" class={`${buttonPrimary} w-full`}>
+            Crear tipo
+          </button>
+        </form>
+      </section>
+
+      <section id="types-panel" class={`${cardClass} min-w-0`}>
+        <div class={cardHeaderClass}>
+          <div>
+            <h2 class="text-base font-semibold text-stone-900">
+              Tipos registrados
+            </h2>
+            <p id="types-count" class="text-xs text-stone-500">
+              Cargando tipos...
+            </p>
+          </div>
+
+          <div class="w-full sm:w-64">
+            <label for="type-search" class="sr-only">Buscar tipo</label>
+            <input
+              id="type-search"
+              type="search"
+              placeholder="Buscar por código o descripción..."
+              class={inputClass}
+            />
+          </div>
+        </div>
+
+        <ul id="types-cards" class="divide-y divide-stone-100 md:hidden"></ul>
+
+        <div class="hidden min-w-0 overflow-x-auto md:block">
+          <table class={tableClass}>
+            <thead>
+              <tr>
+                <th class={thClass}>Código</th>
+                <th class={thClass}>Descripción</th>
+                <th class={thClass}>Signo</th>
+                <th class={thClass}>Creado</th>
+                <th class={`${thClass} text-right`}>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="types-body">
+              <tr>
+                <td colspan="5" class="px-4 py-10 text-center text-sm text-stone-500">
+                  Cargando tipos...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div id="types-empty" class={`${emptyStateClass} hidden`}>
+          <p class="font-medium text-stone-700">No hay tipos que mostrar.</p>
+          <p>Crea el primero con el formulario de la izquierda.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</Layout>
+
+<dialog
+  id="edit-type-dialog"
+  class="w-[calc(100%-2rem)] max-w-md rounded-2xl border border-stone-200 bg-white p-0 shadow-2xl backdrop:bg-stone-950/40 backdrop:backdrop-blur-sm"
+>
+  <form id="edit-type-form" class="p-5">
+    <h2 class="text-base font-semibold text-stone-900">
+      Editar descripción
+    </h2>
+    <p id="edit-type-code" class="mt-1 text-sm text-stone-500"></p>
+
+    <div class="mt-4">
+      <label for="edit-type-description" class={labelClass}>
+        Nueva descripción
+      </label>
+      <input
+        id="edit-type-description"
+        type="text"
+        required
+        class={inputClass}
+      />
+    </div>
+
+    <div
+      id="edit-type-alert"
+      role="status"
+      aria-live="polite"
+      class="mt-3 hidden rounded-xl border px-3.5 py-2.5 text-sm"
+    >
+    </div>
+
+    <div class="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <button id="edit-type-cancel" type="button" class={`${buttonSecondary} w-full sm:w-auto`}>
+        Cancelar
+      </button>
+      <button id="edit-type-save" type="submit" class={`${buttonPrimary} w-full sm:w-auto`}>
+        Guardar
+      </button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+  import {
+    apiDelete,
+    apiGet,
+    apiPatch,
+    apiPost,
+    getErrorMessage,
+  } from "../lib/api-client"
+  import type { MovementType } from "../lib/types"
+  import { refreshSearchSelects } from "../scripts/search-select"
+  import {
+    buttonDanger,
+    buttonGhost,
+    tdClass,
+  } from "../lib/styles"
+  import {
+    debounce,
+    escapeHtml,
+    formatDate,
+    normalizeText,
+    setAlert,
+    setBusy,
+  } from "../lib/ui"
+
+  const alert = document.getElementById("types-alert") as HTMLDivElement
+  const form = document.getElementById("type-form") as HTMLFormElement
+  const codeInput = document.getElementById("type-code") as HTMLInputElement
+  const descriptionInput = document.getElementById(
+    "type-description",
+  ) as HTMLInputElement
+  const signInput = document.getElementById("type-sign") as HTMLSelectElement
+  const submit = document.getElementById("type-submit") as HTMLButtonElement
+  const search = document.getElementById("type-search") as HTMLInputElement
+  const panel = document.getElementById("types-panel") as HTMLElement
+  const body = document.getElementById("types-body") as HTMLTableSectionElement
+  const cards = document.getElementById("types-cards") as HTMLUListElement
+  const empty = document.getElementById("types-empty") as HTMLDivElement
+  const count = document.getElementById("types-count") as HTMLParagraphElement
+  const reload = document.getElementById("reload-types") as HTMLButtonElement
+
+  const dialog = document.getElementById(
+    "edit-type-dialog",
+  ) as HTMLDialogElement
+  const editForm = document.getElementById("edit-type-form") as HTMLFormElement
+  const editCode = document.getElementById("edit-type-code") as HTMLParagraphElement
+  const editDescription = document.getElementById(
+    "edit-type-description",
+  ) as HTMLInputElement
+  const editAlert = document.getElementById("edit-type-alert") as HTMLDivElement
+  const editCancel = document.getElementById("edit-type-cancel") as HTMLButtonElement
+  const editSave = document.getElementById("edit-type-save") as HTMLButtonElement
+
+  let types: MovementType[] = []
+  let editingCode = ""
+
+  const render = () => {
+    const query = normalizeText(search.value)
+    const filtered = query
+      ? types.filter((type) =>
+          normalizeText(`${type.code} ${type.description}`).includes(query),
+        )
+      : types
+
+    count.textContent = `${filtered.length} de ${types.length} tipos`
+
+    if (!filtered.length) {
+      body.innerHTML = ""
+      cards.innerHTML = ""
+      empty.innerHTML = types.length
+        ? `<p class="font-medium text-stone-700">No hay tipos que coincidan con la búsqueda.</p><p>Prueba con otro código o descripción.</p>`
+        : `<p class="font-medium text-stone-700">No hay tipos que mostrar.</p><p>Crea el primero con el formulario de la izquierda.</p>`
+      empty.classList.remove("hidden")
+      return
+    }
+
+    empty.classList.add("hidden")
+    cards.innerHTML = filtered
+      .map((type) => {
+        const positive = type.sign === 1
+        return `
+          <li class="px-4 py-3.5">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <p class="text-sm font-semibold break-all text-stone-900">${escapeHtml(type.code)}</p>
+                <p class="mt-0.5 text-sm text-stone-600">${escapeHtml(type.description)}</p>
+                <p class="mt-1 text-xs text-stone-500">${escapeHtml(formatDate(type.createdAt))}</p>
+              </div>
+              <span class="shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${
+                positive
+                  ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                  : "bg-red-50 text-red-700 ring-red-200"
+              }">
+                ${positive ? "+1" : "-1"}
+              </span>
+            </div>
+            <div class="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                class="${buttonGhost}"
+                data-edit-code="${escapeHtml(type.code)}"
+                data-edit-description="${escapeHtml(type.description)}"
+              >
+                Editar
+              </button>
+              <button
+                type="button"
+                class="${buttonDanger}"
+                data-delete-code="${escapeHtml(type.code)}"
+              >
+                Eliminar
+              </button>
+            </div>
+          </li>
+        `
+      })
+      .join("")
+    body.innerHTML = filtered
+      .map((type) => {
+        const positive = type.sign === 1
+        return `
+          <tr class="transition-colors hover:bg-stone-50/80">
+            <td class="${tdClass} font-semibold text-stone-900">${escapeHtml(type.code)}</td>
+            <td class="${tdClass} text-stone-700">${escapeHtml(type.description)}</td>
+            <td class="${tdClass}">
+              <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${
+                positive
+                  ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+                  : "bg-red-50 text-red-700 ring-red-200"
+              }">
+                ${positive ? "+1" : "-1"}
+              </span>
+            </td>
+            <td class="${tdClass} text-stone-500">${escapeHtml(formatDate(type.createdAt))}</td>
+            <td class="${tdClass}">
+              <div class="flex items-center justify-end gap-1">
+                <button
+                  type="button"
+                  class="${buttonGhost}"
+                  data-edit-code="${escapeHtml(type.code)}"
+                  data-edit-description="${escapeHtml(type.description)}"
+                >
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  class="${buttonDanger}"
+                  data-delete-code="${escapeHtml(type.code)}"
+                >
+                  Eliminar
+                </button>
+              </div>
+            </td>
+          </tr>
+        `
+      })
+      .join("")
+  }
+
+  async function loadTypes() {
+    setBusy(reload, true, "Cargando...")
+    body.innerHTML = `
+      <tr><td colspan="5" class="px-4 py-10 text-center text-sm text-stone-500">Cargando tipos...</td></tr>
+    `
+    cards.innerHTML = `<li class="px-4 py-8 text-center text-sm text-stone-500">Cargando tipos...</li>`
+    empty.classList.add("hidden")
+
+    try {
+      types = await apiGet<MovementType[]>("/movement-type")
+      render()
+    } catch (error) {
+      body.innerHTML = ""
+      cards.innerHTML = ""
+      count.textContent = "No se pudo cargar el listado"
+      setAlert(alert, getErrorMessage(error), "error")
+    } finally {
+      setBusy(reload, false)
+    }
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault()
+    setAlert(alert, null)
+
+    const code = codeInput.value.trim()
+    const description = descriptionInput.value.trim()
+    const sign = Number(signInput.value) as 1 | -1
+
+    if (!code || !description) {
+      setAlert(alert, "Completa el código y la descripción.", "error")
+      return
+    }
+
+    setBusy(submit, true, "Creando...")
+
+    try {
+      const type = await apiPost<MovementType>("/movement-type", {
+        code,
+        description,
+        sign,
+      })
+      form.reset()
+      setAlert(alert, `Tipo ${type.code} creado correctamente.`, "success")
+      await loadTypes()
+      refreshSearchSelects("movement-types")
+      codeInput.focus()
+    } catch (error) {
+      setAlert(alert, getErrorMessage(error), "error")
+    } finally {
+      setBusy(submit, false)
+    }
+  })
+
+  panel.addEventListener("click", async (event) => {
+    const target = event.target as HTMLElement
+
+    const editButton = target.closest<HTMLButtonElement>("[data-edit-code]")
+    if (editButton) {
+      editingCode = editButton.dataset.editCode ?? ""
+      editCode.textContent = `Tipo ${editingCode}`
+      editDescription.value = editButton.dataset.editDescription ?? ""
+      setAlert(editAlert, null)
+      if (!dialog.open) dialog.showModal()
+      editDescription.focus()
+      editDescription.select()
+      return
+    }
+
+    const deleteButton = target.closest<HTMLButtonElement>("[data-delete-code]")
+    if (!deleteButton) return
+
+    const code = deleteButton.dataset.deleteCode ?? ""
+    if (!window.confirm(`¿Eliminar el tipo ${code}?`)) return
+
+    setAlert(alert, null)
+    deleteButton.disabled = true
+
+    try {
+      await apiDelete(`/movement-type/code/${encodeURIComponent(code)}`)
+      setAlert(alert, `Tipo ${code} eliminado.`, "success")
+      await loadTypes()
+      refreshSearchSelects("movement-types")
+    } catch (error) {
+      setAlert(alert, getErrorMessage(error), "error")
+      deleteButton.disabled = false
+    }
+  })
+
+  editForm.addEventListener("submit", async (event) => {
+    event.preventDefault()
+    setAlert(editAlert, null)
+
+    const description = editDescription.value.trim()
+
+    if (!description) {
+      setAlert(editAlert, "Escribe una descripción para el tipo.", "error")
+      editDescription.focus()
+      return
+    }
+
+    setBusy(editSave, true, "Guardando...")
+
+    try {
+      await apiPatch(`/movement-type/code/${encodeURIComponent(editingCode)}`, {
+        description,
+      })
+      dialog.close()
+      setAlert(alert, `Descripción de ${editingCode} actualizada.`, "success")
+      await loadTypes()
+      refreshSearchSelects("movement-types")
+    } catch (error) {
+      setAlert(editAlert, getErrorMessage(error), "error")
+    } finally {
+      setBusy(editSave, false)
+    }
+  })
+
+  editCancel.addEventListener("click", () => dialog.close())
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close()
+  })
+
+  search.addEventListener("input", debounce(render, 120))
+  reload.addEventListener("click", () => void loadTypes())
+
+  void loadTypes()
+</script>

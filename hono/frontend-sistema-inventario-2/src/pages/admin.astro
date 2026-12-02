@@ -1,0 +1,132 @@
+---
+import Layout from "../layouts/Layout.astro"
+import PageHeader from "../components/ui/PageHeader.astro"
+import {
+  buttonPrimary,
+  cardClass,
+  inputClass,
+  labelClass,
+} from "../lib/styles"
+
+export const prerender = false
+
+const user = Astro.locals.user
+---
+
+<Layout title="Administración · Sistema de inventario">
+  <div class="mx-auto w-full max-w-3xl">
+    <PageHeader
+      eyebrow="Administración"
+      title="Roles de usuario"
+      subtitle="Cambia el rol de un usuario por su id. Solo un administrador puede hacerlo."
+    />
+
+    <div
+      id="admin-alert"
+      role="status"
+      aria-live="polite"
+      class="mb-5 hidden rounded-xl border px-3.5 py-2.5 text-sm"
+    >
+    </div>
+
+    <section class={`${cardClass} p-5 sm:p-6`}>
+      <h2 class="text-base font-semibold text-stone-900">
+        Actualizar rol
+      </h2>
+      <p class="mt-1 text-sm text-stone-500">
+        La API no expone un listado de usuarios, así que necesitas el id del
+        usuario que quieres modificar.
+      </p>
+
+      <form id="role-form" class="mt-5 grid gap-4 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
+        <div>
+          <label for="role-user-id" class={labelClass}>ID de usuario</label>
+          <input
+            id="role-user-id"
+            name="userId"
+            type="number"
+            min="1"
+            step="1"
+            required
+            class={inputClass}
+            placeholder="1"
+          />
+        </div>
+
+        <div>
+          <label for="role-select" class={labelClass}>Nuevo rol</label>
+          <select id="role-select" name="role" class={inputClass}>
+            <option value="user">user</option>
+            <option value="admin">admin</option>
+          </select>
+        </div>
+
+        <button id="role-submit" type="submit" class={buttonPrimary}>
+          Cambiar rol
+        </button>
+      </form>
+    </section>
+
+    <section class={`${cardClass} mt-5 p-5`}>
+      <h2 class="text-base font-semibold text-stone-900">
+        Sesión actual
+      </h2>
+      <dl class="mt-3 grid gap-3 text-sm sm:grid-cols-3">
+        <div class="rounded-xl bg-stone-50 p-3">
+          <dt class="text-xs font-semibold tracking-wider text-stone-500 uppercase">
+            Usuario
+          </dt>
+          <dd class="mt-1 truncate font-medium text-stone-900">{user?.email}</dd>
+        </div>
+        <div class="rounded-xl bg-stone-50 p-3">
+          <dt class="text-xs font-semibold tracking-wider text-stone-500 uppercase">
+            ID
+          </dt>
+          <dd class="mt-1 font-medium text-stone-900">{user?.id}</dd>
+        </div>
+        <div class="rounded-xl bg-stone-50 p-3">
+          <dt class="text-xs font-semibold tracking-wider text-stone-500 uppercase">
+            Rol
+          </dt>
+          <dd class="mt-1 font-medium text-stone-900">{user?.role}</dd>
+        </div>
+      </dl>
+    </section>
+  </div>
+</Layout>
+
+<script>
+  import { apiPost, getErrorMessage } from "../lib/api-client"
+  import { setAlert, setBusy } from "../lib/ui"
+
+  const alert = document.getElementById("admin-alert") as HTMLDivElement
+  const form = document.getElementById("role-form") as HTMLFormElement
+  const userIdInput = document.getElementById("role-user-id") as HTMLInputElement
+  const roleSelect = document.getElementById("role-select") as HTMLSelectElement
+  const submit = document.getElementById("role-submit") as HTMLButtonElement
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault()
+    setAlert(alert, null)
+
+    const userId = Number(userIdInput.value)
+    const role = roleSelect.value as "user" | "admin"
+
+    if (!Number.isInteger(userId) || userId <= 0) {
+      setAlert(alert, "El id de usuario debe ser un entero positivo.", "error")
+      return
+    }
+
+    setBusy(submit, true, "Guardando...")
+
+    try {
+      await apiPost<{ message: string }>("/auth/role-update", { userId, role })
+      form.reset()
+      setAlert(alert, `Rol del usuario ${userId} actualizado a ${role}.`, "success")
+    } catch (error) {
+      setAlert(alert, getErrorMessage(error), "error")
+    } finally {
+      setBusy(submit, false)
+    }
+  })
+</script>

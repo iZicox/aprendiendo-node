@@ -1,0 +1,414 @@
+---
+import Layout from "../layouts/Layout.astro"
+import PageHeader from "../components/ui/PageHeader.astro"
+import {
+  buttonDanger,
+  buttonGhost,
+  buttonPrimary,
+  buttonSecondary,
+  cardClass,
+  cardHeaderClass,
+  emptyStateClass,
+  inputClass,
+  labelClass,
+  tableClass,
+  tdClass,
+  thClass,
+} from "../lib/styles"
+---
+
+<Layout title="Productos · Sistema de inventario">
+  <div class="mx-auto w-full min-w-0 max-w-7xl">
+    <PageHeader
+      eyebrow="Catálogo"
+      title="Productos"
+      subtitle="Crea productos por SKU y consulta su stock total. El stock se genera al registrar movimientos o transferencias."
+    >
+      <button id="reload-products" type="button" class={buttonSecondary}>
+        Recargar
+      </button>
+    </PageHeader>
+
+    <div
+      id="products-alert"
+      role="status"
+      aria-live="polite"
+      class="mb-5 hidden rounded-xl border px-3.5 py-2.5 text-sm"
+    >
+    </div>
+
+    <div class="grid min-w-0 gap-5 lg:grid-cols-[0.8fr_1.7fr] lg:items-start">
+      <section class={`${cardClass} min-w-0 p-4 sm:p-5 lg:sticky lg:top-6`}>
+        <h2 class="text-base font-semibold text-stone-900">Nuevo producto</h2>
+        <p class="mt-1 text-sm text-stone-500">
+          El SKU se guarda en mayúsculas y debe ser único.
+        </p>
+
+        <form id="product-form" class="mt-5 space-y-4">
+          <div>
+            <label for="product-sku" class={labelClass}>SKU</label>
+            <input
+              id="product-sku"
+              name="sku"
+              type="text"
+              required
+              autocomplete="off"
+              placeholder="DRV-24V-100W"
+              class={inputClass}
+            />
+          </div>
+
+          <button id="product-submit" type="submit" class={`${buttonPrimary} w-full`}>
+            Crear producto
+          </button>
+        </form>
+      </section>
+
+      <section id="products-panel" class={`${cardClass} min-w-0`}>
+        <div class={cardHeaderClass}>
+          <div>
+            <h2 class="text-base font-semibold text-stone-900">
+              Listado de productos
+            </h2>
+            <p id="products-count" class="text-xs text-stone-500">
+              Cargando productos...
+            </p>
+          </div>
+
+          <div class="flex w-full flex-col gap-2 sm:w-64">
+            <label for="product-search" class="sr-only">Buscar producto</label>
+            <input
+              id="product-search"
+              type="search"
+              placeholder="Buscar por SKU..."
+              class={inputClass}
+            />
+            <label class="flex items-center gap-2 text-xs font-medium text-stone-600">
+              <input
+                id="product-show-zero"
+                type="checkbox"
+                class="size-4 rounded border-stone-300 accent-amber-500"
+              />
+              Incluir productos con stock 0
+            </label>
+          </div>
+        </div>
+
+        <ul id="products-cards" class="divide-y divide-stone-100 md:hidden"></ul>
+
+        <div class="hidden min-w-0 overflow-x-auto md:block">
+          <table class={tableClass}>
+            <thead>
+              <tr>
+                <th class={thClass}>SKU</th>
+                <th class={thClass}>Stock total</th>
+                <th class={`${thClass} text-right`}>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="products-body">
+              <tr>
+                <td colspan="3" class="px-4 py-10 text-center text-sm text-stone-500">
+                  Cargando productos...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div
+          id="products-empty"
+          class={`${emptyStateClass} hidden`}
+        >
+          <p class="font-medium text-stone-700">No hay productos que mostrar.</p>
+          <p>Crea el primero con el formulario de la izquierda.</p>
+        </div>
+
+        <div
+          class="flex flex-col items-center justify-between gap-3 border-t border-stone-100 px-4 py-3 sm:flex-row"
+        >
+          <p id="products-range" class="text-xs text-stone-500">—</p>
+          <div class="flex flex-wrap items-center justify-center gap-2">
+            <button
+              id="products-prev"
+              type="button"
+              class={buttonSecondary}
+              disabled
+            >
+              Anterior
+            </button>
+            <span id="products-page" class="min-w-16 text-center text-xs font-semibold text-stone-600">
+              1 / 1
+            </span>
+            <button
+              id="products-next"
+              type="button"
+              class={buttonSecondary}
+              disabled
+            >
+              Siguiente
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  import {
+    apiDelete,
+    apiPost,
+    fetchAllPages,
+    getErrorMessage,
+  } from "../lib/api-client"
+  import type { Product } from "../lib/types"
+  import { refreshSearchSelects } from "../scripts/search-select"
+  import {
+    buttonDanger,
+    buttonGhost,
+    tdClass,
+  } from "../lib/styles"
+  import {
+    debounce,
+    escapeHtml,
+    formatNumber,
+    normalizeText,
+    setAlert,
+    setBusy,
+  } from "../lib/ui"
+
+  const alert = document.getElementById("products-alert") as HTMLDivElement
+  const form = document.getElementById("product-form") as HTMLFormElement
+  const skuInput = document.getElementById("product-sku") as HTMLInputElement
+  const submit = document.getElementById("product-submit") as HTMLButtonElement
+  const search = document.getElementById("product-search") as HTMLInputElement
+  const showZeroStock = document.getElementById("product-show-zero") as HTMLInputElement
+  const panel = document.getElementById("products-panel") as HTMLElement
+  const body = document.getElementById("products-body") as HTMLTableSectionElement
+  const cards = document.getElementById("products-cards") as HTMLUListElement
+  const empty = document.getElementById("products-empty") as HTMLDivElement
+  const count = document.getElementById("products-count") as HTMLParagraphElement
+  const range = document.getElementById("products-range") as HTMLParagraphElement
+  const pageLabel = document.getElementById("products-page") as HTMLSpanElement
+  const prev = document.getElementById("products-prev") as HTMLButtonElement
+  const next = document.getElementById("products-next") as HTMLButtonElement
+  const reload = document.getElementById("reload-products") as HTMLButtonElement
+
+  let products: Product[] = []
+  let filtered: Product[] = []
+  let page = 1
+  const pageSize = 20
+
+  const render = () => {
+    const totalPage = Math.max(1, Math.ceil(filtered.length / pageSize))
+    page = Math.min(page, totalPage)
+
+    const start = (page - 1) * pageSize
+    const items = filtered.slice(start, start + pageSize)
+
+    if (!filtered.length) {
+      body.innerHTML = ""
+      cards.innerHTML = ""
+      empty.innerHTML = products.length
+        ? `<p class="font-medium text-stone-700">No hay productos que coincidan con la búsqueda.</p><p>Prueba con otro SKU o limpia la búsqueda.</p>`
+        : showZeroStock.checked
+          ? `<p class="font-medium text-stone-700">No hay productos que mostrar.</p><p>Crea el primero con el formulario de la izquierda.</p>`
+          : `<p class="font-medium text-stone-700">No hay productos con stock.</p><p>Marca "Incluir productos con stock 0" para verlos todos.</p>`
+      empty.classList.remove("hidden")
+    } else {
+      empty.classList.add("hidden")
+      cards.innerHTML = items
+        .map(
+          (product) => `
+            <li class="px-4 py-3.5">
+              <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="text-sm font-semibold break-all text-stone-900">${escapeHtml(product.sku)}</p>
+                  <p class="mt-0.5 text-xs text-stone-500">#${product.id}</p>
+                </div>
+                <span class="shrink-0 rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-semibold text-stone-700">
+                  ${formatNumber(product.stock ?? 0)} uds.
+                </span>
+              </div>
+              <div class="mt-3 flex flex-wrap gap-2">
+                <a href="/stock?productId=${product.id}" class="${buttonGhost}">
+                  Ver stock
+                </a>
+                <button
+                  type="button"
+                  class="${buttonDanger}"
+                  data-delete-id="${product.id}"
+                  data-delete-sku="${escapeHtml(product.sku)}"
+                >
+                  Eliminar
+                </button>
+              </div>
+            </li>
+          `,
+        )
+        .join("")
+      body.innerHTML = items
+        .map(
+          (product) => `
+            <tr class="transition-colors hover:bg-stone-50/80">
+              <td class="${tdClass}">
+                <span class="font-semibold text-stone-900">${escapeHtml(product.sku)}</span>
+                <span class="ml-2 text-xs text-stone-400">#${product.id}</span>
+              </td>
+              <td class="${tdClass}">
+                <span class="inline-flex items-center rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-semibold text-stone-700">
+                  ${formatNumber(product.stock ?? 0)} uds.
+                </span>
+              </td>
+              <td class="${tdClass}">
+                <div class="flex items-center justify-end gap-1">
+                  <a href="/stock?productId=${product.id}" class="${buttonGhost}">
+                    Ver stock
+                  </a>
+                  <button
+                    type="button"
+                    class="${buttonDanger}"
+                    data-delete-id="${product.id}"
+                    data-delete-sku="${escapeHtml(product.sku)}"
+                  >
+                    Eliminar
+                  </button>
+                </div>
+              </td>
+            </tr>
+          `,
+        )
+        .join("")
+    }
+
+    count.textContent =
+      filtered.length === products.length
+        ? `${formatNumber(products.length)} producto${products.length === 1 ? "" : "s"}`
+        : `${formatNumber(filtered.length)} de ${formatNumber(products.length)} productos`
+
+    range.textContent = filtered.length
+      ? `Mostrando ${start + 1}–${Math.min(start + pageSize, filtered.length)} de ${formatNumber(filtered.length)}`
+      : "Sin resultados"
+
+    pageLabel.textContent = `${page} / ${totalPage}`
+    prev.disabled = page <= 1
+    next.disabled = page >= totalPage
+  }
+
+  // El filtro de stock 0 lo hace el backend con includeZeroStock;
+  // aquí solo se filtra por búsqueda de SKU.
+  const applyFilter = () => {
+    const query = normalizeText(search.value)
+    filtered = query
+      ? products.filter((product) => normalizeText(product.sku).includes(query))
+      : products
+    page = 1
+    render()
+  }
+
+  async function loadProducts() {
+    setBusy(reload, true, "Cargando...")
+    body.innerHTML = `
+      <tr><td colspan="3" class="px-4 py-10 text-center text-sm text-stone-500">Cargando productos...</td></tr>
+    `
+    cards.innerHTML = `<li class="px-4 py-8 text-center text-sm text-stone-500">Cargando productos...</li>`
+    empty.classList.add("hidden")
+
+    try {
+      products = await fetchAllPages<Product>(
+        `/products?includeZeroStock=${showZeroStock.checked ? "true" : "false"}`,
+      )
+      applyFilter()
+    } catch (error) {
+      body.innerHTML = ""
+      cards.innerHTML = ""
+      empty.classList.add("hidden")
+      count.textContent = "No se pudo cargar el listado"
+      setAlert(alert, getErrorMessage(error), "error")
+    } finally {
+      setBusy(reload, false)
+    }
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault()
+    setAlert(alert, null)
+
+    const sku = skuInput.value.trim()
+    if (!sku) {
+      setAlert(alert, "Escribe un SKU para crear el producto.", "error")
+      skuInput.focus()
+      return
+    }
+
+    setBusy(submit, true, "Creando...")
+
+    try {
+      const product = await apiPost<Product>("/products", { sku })
+      form.reset()
+      setAlert(
+        alert,
+        showZeroStock.checked
+          ? `Producto ${product.sku} creado correctamente.`
+          : `Producto ${product.sku} creado. No aparece aquí hasta que tenga stock, o marca "Incluir productos con stock 0".`,
+        "success",
+      )
+      await loadProducts()
+      refreshSearchSelects("products")
+      skuInput.focus()
+    } catch (error) {
+      setAlert(alert, getErrorMessage(error), "error")
+    } finally {
+      setBusy(submit, false)
+    }
+  })
+
+  panel.addEventListener("click", async (event) => {
+    const target = (event.target as HTMLElement).closest<HTMLButtonElement>(
+      "[data-delete-id]",
+    )
+    if (!target) return
+
+    const id = Number(target.dataset.deleteId)
+    const sku = target.dataset.deleteSku ?? ""
+
+    if (!window.confirm(`¿Eliminar el producto ${sku}? Esta acción no se puede deshacer.`)) {
+      return
+    }
+
+    setAlert(alert, null)
+    target.disabled = true
+
+    try {
+      await apiDelete(`/products/${id}`)
+      setAlert(alert, `Producto ${sku} eliminado.`, "success")
+      await loadProducts()
+      refreshSearchSelects("products")
+    } catch (error) {
+      setAlert(alert, getErrorMessage(error), "error")
+      target.disabled = false
+    }
+  })
+
+  search.addEventListener("input", debounce(applyFilter, 150))
+  showZeroStock.addEventListener("change", () => {
+    page = 1
+    void loadProducts()
+  })
+  prev.addEventListener("click", () => {
+    if (page > 1) {
+      page -= 1
+      render()
+    }
+  })
+  next.addEventListener("click", () => {
+    const totalPage = Math.max(1, Math.ceil(filtered.length / pageSize))
+    if (page < totalPage) {
+      page += 1
+      render()
+    }
+  })
+  reload.addEventListener("click", () => void loadProducts())
+
+  void loadProducts()
+</script>

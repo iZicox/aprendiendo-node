@@ -1,0 +1,329 @@
+---
+import Layout from "../layouts/Layout.astro"
+import PageHeader from "../components/ui/PageHeader.astro"
+import {
+  buttonDanger,
+  buttonGhost,
+  buttonPrimary,
+  buttonSecondary,
+  cardClass,
+  cardHeaderClass,
+  emptyStateClass,
+  inputClass,
+  labelClass,
+  tableClass,
+  tdClass,
+  thClass,
+} from "../lib/styles"
+---
+
+<Layout title="Almacenes · Sistema de inventario">
+  <div class="mx-auto w-full min-w-0 max-w-7xl">
+    <PageHeader
+      eyebrow="Ubicaciones"
+      title="Almacenes"
+      subtitle="Gestiona las ubicaciones donde se guarda el inventario. No se puede eliminar un almacén con stock o movimientos."
+    >
+      <button id="reload-locations" type="button" class={buttonSecondary}>
+        Recargar
+      </button>
+    </PageHeader>
+
+    <div
+      id="locations-alert"
+      role="status"
+      aria-live="polite"
+      class="mb-5 hidden rounded-xl border px-3.5 py-2.5 text-sm"
+    >
+    </div>
+
+    <div class="grid min-w-0 gap-5 lg:grid-cols-[0.8fr_1.7fr] lg:items-start">
+      <section class={`${cardClass} min-w-0 p-4 sm:p-5 lg:sticky lg:top-6`}>
+        <h2 class="text-base font-semibold text-stone-900">Nuevo almacén</h2>
+        <p class="mt-1 text-sm text-stone-500">
+          El código se guarda en mayúsculas y debe ser único.
+        </p>
+
+        <form id="location-form" class="mt-5 space-y-4">
+          <div>
+            <label for="location-code" class={labelClass}>Código</label>
+            <input
+              id="location-code"
+              name="code"
+              type="text"
+              required
+              autocomplete="off"
+              placeholder="ALMACEN-1"
+              class={inputClass}
+            />
+          </div>
+
+          <button id="location-submit" type="submit" class={`${buttonPrimary} w-full`}>
+            Crear almacén
+          </button>
+        </form>
+      </section>
+
+      <section id="locations-panel" class={`${cardClass} min-w-0`}>
+        <div class={cardHeaderClass}>
+          <div>
+            <h2 class="text-base font-semibold text-stone-900">
+              Almacenes registrados
+            </h2>
+            <p id="locations-count" class="text-xs text-stone-500">
+              Cargando almacenes...
+            </p>
+          </div>
+
+          <div class="w-full sm:w-64">
+            <label for="location-search" class="sr-only">Buscar almacén</label>
+            <input
+              id="location-search"
+              type="search"
+              placeholder="Buscar por código..."
+              class={inputClass}
+            />
+          </div>
+        </div>
+
+        <ul id="locations-cards" class="divide-y divide-stone-100 md:hidden"></ul>
+
+        <div class="hidden min-w-0 overflow-x-auto md:block">
+          <table class={tableClass}>
+            <thead>
+              <tr>
+                <th class={thClass}>Código</th>
+                <th class={thClass}>Stock total</th>
+                <th class={thClass}>Creado</th>
+                <th class={`${thClass} text-right`}>Acciones</th>
+              </tr>
+            </thead>
+            <tbody id="locations-body">
+              <tr>
+                <td colspan="4" class="px-4 py-10 text-center text-sm text-stone-500">
+                  Cargando almacenes...
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div id="locations-empty" class={`${emptyStateClass} hidden`}>
+          <p class="font-medium text-stone-700">No hay almacenes que mostrar.</p>
+          <p>Crea el primero con el formulario de la izquierda.</p>
+        </div>
+      </section>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  import {
+    apiDelete,
+    apiGet,
+    apiPost,
+    getErrorMessage,
+  } from "../lib/api-client"
+  import type { Location, StockByLocation } from "../lib/types"
+  import { refreshSearchSelects } from "../scripts/search-select"
+  import {
+    buttonDanger,
+    buttonGhost,
+    tdClass,
+  } from "../lib/styles"
+  import {
+    debounce,
+    escapeHtml,
+    formatDate,
+    formatNumber,
+    normalizeText,
+    setAlert,
+    setBusy,
+  } from "../lib/ui"
+
+  const alert = document.getElementById("locations-alert") as HTMLDivElement
+  const form = document.getElementById("location-form") as HTMLFormElement
+  const codeInput = document.getElementById("location-code") as HTMLInputElement
+  const submit = document.getElementById("location-submit") as HTMLButtonElement
+  const search = document.getElementById("location-search") as HTMLInputElement
+  const panel = document.getElementById("locations-panel") as HTMLElement
+  const body = document.getElementById("locations-body") as HTMLTableSectionElement
+  const cards = document.getElementById("locations-cards") as HTMLUListElement
+  const empty = document.getElementById("locations-empty") as HTMLDivElement
+  const count = document.getElementById("locations-count") as HTMLParagraphElement
+  const reload = document.getElementById("reload-locations") as HTMLButtonElement
+
+  let locations: Location[] = []
+  let totals = new Map<number, number>()
+
+  const render = () => {
+    const query = normalizeText(search.value)
+    const filtered = query
+      ? locations.filter((location) => normalizeText(location.code).includes(query))
+      : locations
+
+    count.textContent = `${formatNumber(filtered.length)} de ${formatNumber(locations.length)} almacenes`
+
+    if (!filtered.length) {
+      body.innerHTML = ""
+      cards.innerHTML = ""
+      empty.innerHTML = locations.length
+        ? `<p class="font-medium text-stone-700">No hay almacenes que coincidan con la búsqueda.</p><p>Prueba con otro código o limpia la búsqueda.</p>`
+        : `<p class="font-medium text-stone-700">No hay almacenes que mostrar.</p><p>Crea el primero con el formulario de la izquierda.</p>`
+      empty.classList.remove("hidden")
+      return
+    }
+
+    empty.classList.add("hidden")
+    cards.innerHTML = filtered
+      .map((location) => {
+        const total = totals.get(location.id) ?? 0
+        return `
+          <li class="px-4 py-3.5">
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <p class="text-sm font-semibold break-all text-stone-900">${escapeHtml(location.code)}</p>
+                <p class="mt-0.5 text-xs text-stone-500">#${location.id} · ${escapeHtml(formatDate(location.createdAt))}</p>
+              </div>
+              <span class="shrink-0 rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-semibold text-stone-700">
+                ${formatNumber(total)} uds.
+              </span>
+            </div>
+            <div class="mt-3 flex flex-wrap gap-2">
+              <a href="/stock?locationId=${location.id}" class="${buttonGhost}">
+                Ver stock
+              </a>
+              <button
+                type="button"
+                class="${buttonDanger}"
+                data-delete-id="${location.id}"
+                data-delete-code="${escapeHtml(location.code)}"
+              >
+                Eliminar
+              </button>
+            </div>
+          </li>
+        `
+      })
+      .join("")
+    body.innerHTML = filtered
+      .map((location) => {
+        const total = totals.get(location.id) ?? 0
+        return `
+          <tr class="transition-colors hover:bg-stone-50/80">
+            <td class="${tdClass}">
+              <span class="font-semibold text-stone-900">${escapeHtml(location.code)}</span>
+              <span class="ml-2 text-xs text-stone-400">#${location.id}</span>
+            </td>
+            <td class="${tdClass}">
+              <span class="inline-flex items-center rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-semibold text-stone-700">
+                ${formatNumber(total)} uds.
+              </span>
+            </td>
+            <td class="${tdClass} text-stone-500">${escapeHtml(formatDate(location.createdAt))}</td>
+            <td class="${tdClass}">
+              <div class="flex items-center justify-end gap-1">
+                <a href="/stock?locationId=${location.id}" class="${buttonGhost}">
+                  Ver stock
+                </a>
+                <button
+                  type="button"
+                  class="${buttonDanger}"
+                  data-delete-id="${location.id}"
+                  data-delete-code="${escapeHtml(location.code)}"
+                >
+                  Eliminar
+                </button>
+              </div>
+            </td>
+          </tr>
+        `
+      })
+      .join("")
+  }
+
+  async function loadLocations() {
+    setBusy(reload, true, "Cargando...")
+    body.innerHTML = `
+      <tr><td colspan="4" class="px-4 py-10 text-center text-sm text-stone-500">Cargando almacenes...</td></tr>
+    `
+    cards.innerHTML = `<li class="px-4 py-8 text-center text-sm text-stone-500">Cargando almacenes...</li>`
+    empty.classList.add("hidden")
+
+    try {
+      const [locationRows, stockRows] = await Promise.all([
+        apiGet<Location[]>("/locations"),
+        apiGet<StockByLocation[]>("/stock/by-location"),
+      ])
+
+      locations = locationRows
+      totals = new Map(stockRows.map((row) => [row.locationId, row.total]))
+      render()
+    } catch (error) {
+      body.innerHTML = ""
+      cards.innerHTML = ""
+      empty.classList.add("hidden")
+      count.textContent = "No se pudo cargar el listado"
+      setAlert(alert, getErrorMessage(error), "error")
+    } finally {
+      setBusy(reload, false)
+    }
+  }
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault()
+    setAlert(alert, null)
+
+    const code = codeInput.value.trim()
+    if (!code) {
+      setAlert(alert, "Escribe un código para crear el almacén.", "error")
+      codeInput.focus()
+      return
+    }
+
+    setBusy(submit, true, "Creando...")
+
+    try {
+      const location = await apiPost<Location>("/locations", { code })
+      form.reset()
+      setAlert(alert, `Almacén ${location.code} creado correctamente.`, "success")
+      await loadLocations()
+      refreshSearchSelects("locations")
+      codeInput.focus()
+    } catch (error) {
+      setAlert(alert, getErrorMessage(error), "error")
+    } finally {
+      setBusy(submit, false)
+    }
+  })
+
+  panel.addEventListener("click", async (event) => {
+    const target = (event.target as HTMLElement).closest<HTMLButtonElement>(
+      "[data-delete-id]",
+    )
+    if (!target) return
+
+    const id = Number(target.dataset.deleteId)
+    const code = target.dataset.deleteCode ?? ""
+
+    if (!window.confirm(`¿Eliminar el almacén ${code}?`)) return
+
+    setAlert(alert, null)
+    target.disabled = true
+
+    try {
+      await apiDelete(`/locations/${id}`)
+      setAlert(alert, `Almacén ${code} eliminado.`, "success")
+      await loadLocations()
+      refreshSearchSelects("locations")
+    } catch (error) {
+      setAlert(alert, getErrorMessage(error), "error")
+      target.disabled = false
+    }
+  })
+
+  search.addEventListener("input", debounce(render, 120))
+  reload.addEventListener("click", () => void loadLocations())
+
+  void loadLocations()
+</script>

@@ -1,15 +1,463 @@
 ---
-import Layout from "../layouts/Layout.astro";
+import Layout from "../layouts/Layout.astro"
+import PageHeader from "../components/ui/PageHeader.astro"
+import StatCard from "../components/ui/StatCard.astro"
+import {
+  buttonPrimary,
+  buttonSecondary,
+  cardClass,
+  cardHeaderClass,
+} from "../lib/styles"
 
 export const prerender = false
-const {isLoggedIn, user} = Astro.locals
+
+const user = Astro.locals.user
 ---
 
-<Layout>
-    <h1>Dashboard</h1>
-    <p>Sesion iniciada? {isLoggedIn ? "si" : "no"}</p>
-    <h2>Usuario</h2>
-    <p>id: {user?.id ?? ""}</p>
-    <p>email: {user?.email ?? ""}</p>
-    <p>rol: {user?.role ?? ""}</p>
+<Layout title="Dashboard · Sistema de inventario">
+  <div class="mx-auto w-full max-w-7xl">
+    <PageHeader
+      eyebrow="Panel de control"
+      title="Dashboard"
+      subtitle={`Hola${user?.email ? `, ${user.email}` : ""}. Este es el estado actual del inventario.`}
+    >
+      <a href="/movimientos" class={buttonPrimary}>Nuevo movimiento</a>
+      <a href="/stock" class={buttonSecondary}>Ver stock</a>
+    </PageHeader>
+
+    <div
+      id="dashboard-alert"
+      role="status"
+      aria-live="polite"
+      class="mb-5 hidden rounded-xl border px-3.5 py-2.5 text-sm"
+    >
+    </div>
+
+    <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <StatCard label="Unidades en stock" valueId="stat-stock" tone="amber">
+        <svg viewBox="0 0 24 24" fill="none" class="size-4" aria-hidden="true">
+          <path
+            d="M4 8.5 12 4l8 4.5v7L12 20l-8-4.5v-7Z"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linejoin="round"></path>
+          <path
+            d="m4.3 8.7 7.7 4.3 7.7-4.3M12 13v7"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linejoin="round"></path>
+        </svg>
+      </StatCard>
+
+      <StatCard label="Productos" valueId="stat-products" tone="sky">
+        <svg viewBox="0 0 24 24" fill="none" class="size-4" aria-hidden="true">
+          <path
+            d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linejoin="round"></path>
+          <path
+            d="m3.3 7 8.7 5 8.7-5M12 22V12"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linejoin="round"></path>
+        </svg>
+      </StatCard>
+
+      <StatCard label="Almacenes" valueId="stat-locations" tone="emerald">
+        <svg viewBox="0 0 24 24" fill="none" class="size-4" aria-hidden="true">
+          <path
+            d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linejoin="round"></path>
+          <circle cx="12" cy="10" r="2.5" stroke="currentColor" stroke-width="2"
+          ></circle>
+        </svg>
+      </StatCard>
+
+      <StatCard label="Movimientos" valueId="stat-movements" tone="stone">
+        <svg viewBox="0 0 24 24" fill="none" class="size-4" aria-hidden="true">
+          <path
+            d="M4 7h11l-2.5-2.5M20 17H9l2.5 2.5"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"></path>
+        </svg>
+      </StatCard>
+    </div>
+
+    <div class="mt-6 grid gap-5 xl:grid-cols-[1.05fr_1fr]">
+      <section class={cardClass}>
+        <div class={cardHeaderClass}>
+          <div>
+            <h2 class="text-base font-semibold text-stone-900">
+              Stock por almacén
+            </h2>
+            <p class="text-xs text-stone-500">
+              Unidades disponibles en cada ubicación.
+            </p>
+          </div>
+          <a
+            href="/almacenes"
+            class="text-xs font-semibold text-amber-700 hover:text-amber-800"
+          >
+            Gestionar
+          </a>
+        </div>
+        <div id="by-location" class="p-2 sm:p-3">
+          <p class="px-3 py-8 text-center text-sm text-stone-500">
+            Cargando almacenes...
+          </p>
+        </div>
+      </section>
+
+      <section class={cardClass}>
+        <div class={cardHeaderClass}>
+          <div>
+            <h2 class="text-base font-semibold text-stone-900">
+              Últimos movimientos
+            </h2>
+            <p class="text-xs text-stone-500">
+              Actividad reciente del inventario.
+            </p>
+          </div>
+          <a
+            href="/movimientos"
+            class="text-xs font-semibold text-amber-700 hover:text-amber-800"
+          >
+            Ver todos
+          </a>
+        </div>
+        <div id="recent-movements" class="p-2 sm:p-3">
+          <p class="px-3 py-8 text-center text-sm text-stone-500">
+            Cargando movimientos...
+          </p>
+        </div>
+      </section>
+    </div>
+
+    <section class={`${cardClass} mt-6`}>
+      <div class={cardHeaderClass}>
+        <div>
+          <h2 class="text-base font-semibold text-stone-900">
+            Actividad del mes
+          </h2>
+          <p id="summary-range" class="text-xs text-stone-500">
+            Movimientos agrupados por tipo, en hora de Madrid.
+          </p>
+        </div>
+        <a
+          href="/movimientos"
+          class="text-xs font-semibold text-amber-700 hover:text-amber-800"
+        >
+          Registrar
+        </a>
+      </div>
+      <div id="type-summary" class="p-2 sm:p-3">
+        <p class="px-3 py-8 text-center text-sm text-stone-500">
+          Cargando resumen...
+        </p>
+      </div>
+    </section>
+
+    {
+      user?.role === "admin" && (
+        <section class={`${cardClass} mt-6 p-5`}>
+          <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 class="text-base font-semibold text-stone-900">
+                Administración
+              </h2>
+              <p class="mt-1 text-sm text-stone-500">
+                Como administrador puedes cambiar el rol de otros usuarios.
+              </p>
+            </div>
+            <a href="/admin" class={buttonSecondary}>
+              Gestionar roles
+            </a>
+          </div>
+        </section>
+      )
+    }
+  </div>
 </Layout>
+
+<script>
+  import { apiGet } from "../lib/api-client"
+  import type {
+    Location,
+    Movement,
+    MovementSummary,
+    Page,
+    StockByLocation,
+  } from "../lib/types"
+  import { escapeHtml, formatNumber, setAlert } from "../lib/ui"
+
+  const alert = document.getElementById("dashboard-alert") as HTMLDivElement
+  const byLocation = document.getElementById("by-location") as HTMLDivElement
+  const recent = document.getElementById(
+    "recent-movements",
+  ) as HTMLDivElement
+  const typeSummary = document.getElementById("type-summary") as HTMLDivElement
+  const summaryRange = document.getElementById("summary-range") as HTMLParagraphElement
+
+  const NEGATIVE_TYPES = new Set([
+    "EXIT",
+    "DAMAGE",
+    "ADJUST_OUT",
+    "TRANSFER_OUT",
+  ])
+
+  const setStat = (id: string, value: number) => {
+    const element = document.getElementById(id)
+    if (element) element.textContent = formatNumber(value)
+  }
+
+  const renderByLocation = (rows: StockByLocation[]) => {
+    if (!rows.length) {
+      byLocation.innerHTML = `<p class="px-3 py-8 text-center text-sm text-stone-500">Todavía no hay almacenes registrados.</p>`
+      return
+    }
+
+    const max = Math.max(1, ...rows.map((row) => row.total))
+
+    byLocation.innerHTML = `
+      <ul class="divide-y divide-stone-100">
+        ${rows
+          .map((row) => {
+            const percent = Math.max(4, Math.round((row.total / max) * 100))
+            return `
+              <li class="px-3 py-3.5">
+                <div class="flex items-center justify-between gap-3">
+                  <span class="truncate text-sm font-medium text-stone-800">${escapeHtml(row.locationCode)}</span>
+                  <span class="shrink-0 text-sm font-semibold text-stone-900">${formatNumber(row.total)}</span>
+                </div>
+                <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-stone-100">
+                  <div class="h-full rounded-full bg-amber-400" style="width: ${percent}%"></div>
+                </div>
+              </li>
+            `
+          })
+          .join("")}
+      </ul>
+    `
+  }
+
+  const renderRecent = (rows: Movement[]) => {
+    if (!rows.length) {
+      recent.innerHTML = `<p class="px-3 py-8 text-center text-sm text-stone-500">Todavía no hay movimientos.</p>`
+      return
+    }
+
+    recent.innerHTML = `
+      <ul class="divide-y divide-stone-100">
+        ${rows
+          .map((movement) => {
+            const positive = movement.type.sign === 1
+            const signClass = positive
+              ? "bg-emerald-50 text-emerald-700 ring-emerald-200"
+              : "bg-red-50 text-red-700 ring-red-200"
+
+            return `
+              <li class="flex items-center gap-3 px-3 py-3">
+                <span class="grid size-9 shrink-0 place-items-center rounded-xl text-sm font-semibold ring-1 ring-inset ${signClass}">
+                  ${positive ? "+" : "−"}
+                </span>
+                <div class="min-w-0 flex-1">
+                  <p class="truncate text-sm font-medium text-stone-900">
+                    ${escapeHtml(movement.product.sku)}
+                    <span class="font-normal text-stone-400">·</span>
+                    ${escapeHtml(movement.type.code)}
+                  </p>
+                  <p class="truncate text-xs text-stone-500">
+                    ${escapeHtml(movement.location.name)} · ${escapeHtml(movement.createdAt)}
+                  </p>
+                </div>
+                <span class="shrink-0 text-sm font-semibold ${positive ? "text-emerald-700" : "text-red-700"}">
+                  ${positive ? "+" : "−"}${formatNumber(movement.quantity)}
+                </span>
+              </li>
+            `
+          })
+          .join("")}
+      </ul>
+    `
+  }
+
+  const madridOffsetMinutes = (date: Date) => {
+    const name = new Intl.DateTimeFormat("en-US", {
+      timeZone: "Europe/Madrid",
+      timeZoneName: "shortOffset",
+    })
+      .formatToParts(date)
+      .find((part) => part.type === "timeZoneName")?.value
+
+    const match = name?.match(/GMT([+-])(\d{1,2})(?::(\d{2}))?/)
+    if (!match) return 60
+
+    const sign = match[1] === "-" ? -1 : 1
+    return sign * (Number(match[2]) * 60 + Number(match[3] ?? 0))
+  }
+
+  const toMadridIso = (date: Date) => {
+    const parts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Europe/Madrid",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(date)
+
+    const get = (type: string) =>
+      parts.find((part) => part.type === type)?.value ?? "00"
+
+    const offset = madridOffsetMinutes(date)
+    const sign = offset >= 0 ? "+" : "-"
+    const absolute = Math.abs(offset)
+    const hours = String(Math.floor(absolute / 60)).padStart(2, "0")
+    const minutes = String(absolute % 60).padStart(2, "0")
+
+    return `${get("year")}-${get("month")}-${get("day")}T${get("hour")}:${get("minute")}:${get("second")}${sign}${hours}:${minutes}`
+  }
+
+  const monthRangeMadrid = () => {
+    const nowParts = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Europe/Madrid",
+      year: "numeric",
+      month: "2-digit",
+    }).formatToParts(new Date())
+
+    const year = Number(nowParts.find((part) => part.type === "year")?.value)
+    const month = Number(nowParts.find((part) => part.type === "month")?.value)
+
+    const atMidnight = (targetYear: number, targetMonth: number) => {
+      const utcGuess = Date.UTC(targetYear, targetMonth - 1, 1, 0, 0, 0)
+      const offset = madridOffsetMinutes(new Date(utcGuess))
+      return new Date(utcGuess - offset * 60_000)
+    }
+
+    const fromDate = atMidnight(year, month)
+    const toDate =
+      month === 12 ? atMidnight(year + 1, 1) : atMidnight(year, month + 1)
+    const label = new Intl.DateTimeFormat("es-ES", {
+      timeZone: "Europe/Madrid",
+      month: "long",
+      year: "numeric",
+    }).format(fromDate)
+
+    return {
+      from: toMadridIso(fromDate),
+      to: toMadridIso(toDate),
+      label,
+    }
+  }
+
+  const renderSummary = (rows: MovementSummary[], label: string) => {
+    summaryRange.textContent = `Movimientos de ${label}, agrupados por tipo.`
+
+    if (!rows.length) {
+      typeSummary.innerHTML = `<p class="px-3 py-8 text-center text-sm text-stone-500">No hay movimientos en ${escapeHtml(label)}.</p>`
+      return
+    }
+
+    const ordered = rows.slice().sort((left, right) => right.units - left.units)
+    const max = Math.max(1, ...ordered.map((row) => row.units))
+
+    typeSummary.innerHTML = `
+      <ul class="divide-y divide-stone-100">
+        ${ordered
+          .map((row) => {
+            const negative = NEGATIVE_TYPES.has(row.code)
+            const percent = Math.max(6, Math.round((row.units / max) * 100))
+
+            return `
+              <li class="px-3 py-3.5">
+                <div class="flex items-start justify-between gap-3">
+                  <div class="min-w-0">
+                    <p class="truncate text-sm font-semibold text-stone-900">${escapeHtml(row.code)}</p>
+                    <p class="truncate text-xs text-stone-500">${escapeHtml(row.description)}</p>
+                  </div>
+                  <div class="shrink-0 text-right">
+                    <p class="text-sm font-semibold text-stone-900">${formatNumber(row.units)} uds.</p>
+                    <p class="text-xs text-stone-500">${formatNumber(row.count)} mov.</p>
+                  </div>
+                </div>
+                <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-stone-100">
+                  <div class="h-full rounded-full ${negative ? "bg-red-400" : "bg-emerald-500"}" style="width: ${percent}%"></div>
+                </div>
+              </li>
+            `
+          })
+          .join("")}
+      </ul>
+    `
+  }
+
+  async function loadDashboard() {
+    setAlert(alert, null)
+
+    const range = monthRangeMadrid()
+    const summaryQuery = new URLSearchParams({
+      from: range.from,
+      to: range.to,
+    })
+
+    const [total, products, locations, movements, stockByLocation, latest, summary] =
+      await Promise.allSettled([
+        apiGet<{ total: number }>("/stock/total"),
+        apiGet<Page<{ id: number }>>(
+        "/products?page=1&pageSize=1&includeZeroStock=true",
+      ),
+        apiGet<Location[]>("/locations"),
+        apiGet<Page<Movement>>("/movements?page=1&pageSize=1"),
+        apiGet<StockByLocation[]>("/stock/by-location"),
+        apiGet<Page<Movement>>("/movements?page=1&pageSize=6"),
+        apiGet<MovementSummary[]>(`/movements/summary-type?${summaryQuery}`),
+      ])
+
+    if (total.status === "fulfilled") setStat("stat-stock", total.value.total)
+    if (products.status === "fulfilled") setStat("stat-products", products.value.total)
+    if (locations.status === "fulfilled") setStat("stat-locations", locations.value.length)
+    if (movements.status === "fulfilled") setStat("stat-movements", movements.value.total)
+
+    if (stockByLocation.status === "fulfilled") {
+      renderByLocation(stockByLocation.value)
+    } else {
+      byLocation.innerHTML = `<p class="px-3 py-8 text-center text-sm text-stone-500">No se pudo cargar el stock por almacén.</p>`
+    }
+
+    if (latest.status === "fulfilled") {
+      renderRecent(latest.value.items)
+    } else {
+      recent.innerHTML = `<p class="px-3 py-8 text-center text-sm text-stone-500">No se pudieron cargar los movimientos.</p>`
+    }
+
+    if (summary.status === "fulfilled") {
+      renderSummary(summary.value, range.label)
+    } else {
+      summaryRange.textContent = `No se pudo cargar la actividad de ${range.label}.`
+      typeSummary.innerHTML = `<p class="px-3 py-8 text-center text-sm text-stone-500">No se pudo cargar el resumen por tipo.</p>`
+    }
+
+    const failed = [total, products, locations, movements, stockByLocation, latest, summary].filter(
+      (result) => result.status === "rejected",
+    ).length
+
+    if (failed) {
+      setAlert(
+        alert,
+        failed === 7
+          ? "No se pudo conectar con la API. Comprueba que el backend esté arrancado."
+          : "Algunos datos del dashboard no se pudieron cargar.",
+        "error",
+      )
+    }
+  }
+
+  void loadDashboard()
+</script>
