@@ -4,5 +4,7 @@ import { AppEnv } from "../lib/types"
 import { authMiddleware } from "../middleware/auth.middleware"
 
 export const excelRoute = new Hono<AppEnv>()
-  .use(authMiddleware)
   .post("/", ...excelController.process)
+  .post("/import/csv", ...excelController.importCsv)
+  .get("/import/format", ...excelController.generateImportFormat)
+  .use(authMiddleware)

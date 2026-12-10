@@ -1,5 +1,5 @@
 import { DrizzleD1Database } from "drizzle-orm/d1"
-import { NewProduct, Pagination, ProductListOptions } from "../lib/types"
+import { NewProduct, ProductListOptions } from "../lib/types"
 import { product, stock } from "../db/schema"
 import { asc, count, eq, gt } from "drizzle-orm"
 import { sumQty, toOffset, toPage } from "../lib/utils"
@@ -40,7 +40,9 @@ export class ProductRepository {
       // el total cuenta solo los productos que pasan el filtro
       this.db
         .select({ total: count() })
-        .from(this.rowsWithStock(opts.includeZeroStock).as("products_filtered")),
+        .from(
+          this.rowsWithStock(opts.includeZeroStock).as("products_filtered"),
+        ),
     ])
     return toPage(items, total, opts)
   }

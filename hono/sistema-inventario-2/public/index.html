@@ -1,0 +1,538 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Inventario · Stock</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 0;
+        background: #f5f6f8;
+        color: #1f2933;
+      }
+      main {
+        max-width: 900px;
+        margin: 32px auto;
+        padding: 0 16px;
+      }
+      h1 {
+        font-size: 22px;
+        margin-bottom: 16px;
+      }
+      .card {
+        background: #fff;
+        border-radius: 10px;
+        padding: 20px;
+        margin-bottom: 20px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+      }
+      .row {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+      button,
+      .btn {
+        background: #2563eb;
+        color: #fff;
+        border: 0;
+        border-radius: 6px;
+        padding: 9px 16px;
+        font-size: 14px;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: default;
+      }
+      .btn.secondary,
+      button.secondary {
+        background: #e5e7eb;
+        color: #1f2933;
+      }
+      #msg {
+        margin-top: 12px;
+        font-size: 14px;
+        white-space: pre-wrap;
+      }
+      .ok {
+        color: #15803d;
+      }
+      .err {
+        color: #b91c1c;
+      }
+      input[type="search"] {
+        padding: 8px 10px;
+        border: 1px solid #d1d5db;
+        border-radius: 6px;
+        flex: 1;
+        min-width: 180px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin-top: 12px;
+        font-size: 14px;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 8px 10px;
+        border-bottom: 1px solid #eef0f3;
+      }
+      th {
+        background: #f9fafb;
+        font-weight: 600;
+      }
+      td.num {
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .zero {
+        color: #b91c1c;
+        font-weight: 600;
+      }
+      .muted {
+        color: #6b7280;
+        font-size: 13px;
+      }
+      .pager {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        justify-content: flex-end;
+        margin-top: 12px;
+        flex-wrap: wrap;
+      }
+      .pager select {
+        padding: 6px;
+        border: 1px solid #d1d5db;
+        border-radius: 6px;
+        margin-left: 4px;
+      }
+      .modal {
+        position: fixed;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.55);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 10;
+      }
+      .modal.open {
+        display: flex;
+      }
+      .modal-box {
+        background: #fff;
+        border-radius: 10px;
+        padding: 24px;
+        width: 100%;
+        max-width: 340px;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+      }
+      .modal-box h2 {
+        margin: 0 0 16px;
+      }
+      .modal-box label {
+        display: block;
+        font-size: 13px;
+        margin-bottom: 4px;
+        color: #4b5563;
+      }
+      .modal-box input {
+        width: 100%;
+        padding: 9px 10px;
+        border: 1px solid #d1d5db;
+        border-radius: 6px;
+        margin-bottom: 12px;
+        font-size: 14px;
+      }
+      .modal-box button {
+        width: 100%;
+      }
+      #loginMsg {
+        margin-top: 10px;
+        font-size: 13px;
+      }
+      .topbar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="loginModal" class="modal">
+      <form id="loginForm" class="modal-box">
+        <h2>Iniciar sesión</h2>
+        <label for="email">Email</label>
+        <input id="email" type="email" autocomplete="username" required />
+        <label for="password">Contraseña</label>
+        <input
+          id="password"
+          type="password"
+          autocomplete="current-password"
+          required
+        />
+        <button type="submit" id="loginBtn">Entrar</button>
+        <div id="loginMsg" class="err"></div>
+      </form>
+    </div>
+    <main>
+      <div class="topbar">
+        <h1>Inventario · Almacén 1</h1>
+        <button class="secondary" id="logout" type="button">Salir</button>
+      </div>
+      <section class="card">
+        <h2>Importar stock</h2>
+        <p class="muted">
+          CSV con separador ";" y cabecera <code>sku;stock</code>. Sobrescribe
+          el stock actual.
+        </p>
+        <form id="form" class="row">
+          <input
+            type="file"
+            id="file"
+            name="file"
+            accept=".csv"
+            multiple
+            required
+          />
+          <button type="submit" id="send">Subir CSV</button>
+          <button class="secondary" id="template" type="button">
+            Descargar plantilla
+          </button>
+        </form>
+        <div id="msg"></div>
+      </section>
+
+      <section class="card">
+        <div class="row">
+          <h2 style="margin: 0; flex: 1">Stock disponible</h2>
+          <input type="search" id="filter" placeholder="Buscar SKU..." />
+          <button class="btn secondary" id="reload" type="button">
+            Recargar
+          </button>
+        </div>
+        <p class="muted" id="summary"></p>
+        <table>
+          <thead>
+            <tr>
+              <th>SKU</th>
+              <th style="text-align: right">Stock</th>
+              <th>Actualizado</th>
+            </tr>
+          </thead>
+          <tbody id="tbody">
+            <tr>
+              <td colspan="3" class="muted">Cargando...</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="pager">
+          <label class="muted"
+            >Por página
+            <select id="pageSize">
+              <option>20</option>
+              <option>50</option>
+              <option>100</option>
+            </select>
+          </label>
+          <button class="secondary" id="first" type="button">«</button>
+          <button class="secondary" id="prev" type="button">‹ Anterior</button>
+          <span class="muted" id="pageInfo"></span>
+          <button class="secondary" id="next" type="button">Siguiente ›</button>
+          <button class="secondary" id="last" type="button">»</button>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const API_IMPORT = "/api/excel/import/csv"
+      const API_STOCK = "/api/stock?locationId=1"
+      const API_TEMPLATE = "/api/excel/import/format"
+      const AUTH = "/api/auth"
+
+      const $ = (id) => document.getElementById(id)
+      let items = []
+      let pending = null
+      const state = {
+        page: 1,
+        pageSize: 20,
+        total: null,
+        totalPages: null,
+        hasNext: false,
+      }
+
+      // ---------- utilidades ----------
+      const esc = (s) =>
+        String(s ?? "").replace(
+          /[&<>"']/g,
+          (ch) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            })[ch],
+        )
+
+      function fmtDate(v) {
+        if (!v) return ""
+        const d = new Date(typeof v === "number" && v < 1e12 ? v * 1000 : v)
+        return isNaN(d)
+          ? String(v)
+          : d.toLocaleString("es-ES", { timeZone: "Europe/Madrid" })
+      }
+
+      function showMsg(text, ok) {
+        $("msg").className = ok ? "ok" : "err"
+        $("msg").textContent = text
+      }
+
+      // ---------- autenticación (cookies HttpOnly) ----------
+      function askLogin() {
+        $("loginModal").classList.add("open")
+        $("email").focus()
+        return (pending ??= new Promise(
+          (resolve) => ($("loginModal").resolve = resolve),
+        ))
+      }
+
+      $("loginForm").addEventListener("submit", async (e) => {
+        e.preventDefault()
+        $("loginBtn").disabled = true
+        $("loginMsg").textContent = ""
+        try {
+          const res = await fetch(AUTH + "/login", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              email: $("email").value,
+              password: $("password").value,
+            }),
+          })
+          const data = await res.json().catch(() => ({}))
+          if (!res.ok) throw new Error(data.error || "Error " + res.status)
+
+          $("loginModal").classList.remove("open")
+          $("loginForm").reset()
+          $("loginModal").resolve()
+          pending = null
+        } catch (err) {
+          $("loginMsg").textContent = err.message
+        } finally {
+          $("loginBtn").disabled = false
+        }
+      })
+
+      async function tryRefresh() {
+        try {
+          const res = await fetch(AUTH + "/refresh", { method: "POST" })
+          return res.ok
+        } catch {
+          return false
+        }
+      }
+
+      async function apiFetch(url, opts = {}) {
+        let res = await fetch(url, opts)
+        if (res.status !== 401) return res
+
+        if (!(await tryRefresh())) await askLogin()
+        return fetch(url, opts)
+      }
+
+      $("logout").addEventListener("click", async () => {
+        await fetch(AUTH + "/logout", { method: "POST" }).catch(() => {})
+        items = []
+        Object.assign(state, {
+          page: 1,
+          total: null,
+          totalPages: null,
+          hasNext: false,
+        })
+        render()
+        showMsg("", true)
+        askLogin().then(loadStock)
+      })
+
+      // ---------- stock ----------
+      function readTotal(d) {
+        if (Array.isArray(d)) return null
+        const t = d.total ?? d.count ?? d.meta?.total ?? d.pagination?.total
+        return t == null ? null : Number(t)
+      }
+
+      function render() {
+        const q = $("filter").value.trim().toUpperCase()
+        const list = q
+          ? items.filter((i) => String(i.sku).toUpperCase().includes(q))
+          : items
+        const units = list.reduce((n, i) => n + Number(i.quantity || 0), 0)
+
+        $("summary").textContent =
+          (state.total != null
+            ? state.total.toLocaleString("es-ES") + " productos en total · "
+            : "") +
+          list.length +
+          " en esta página · " +
+          units.toLocaleString("es-ES") +
+          " unidades"
+
+        $("tbody").innerHTML = list.length
+          ? list
+              .map(
+                (i) =>
+                  "<tr><td>" +
+                  esc(i.sku) +
+                  "</td>" +
+                  '<td class="num' +
+                  (Number(i.quantity) <= 0 ? " zero" : "") +
+                  '">' +
+                  esc(i.quantity) +
+                  "</td>" +
+                  "<td>" +
+                  esc(fmtDate(i.updatedAt)) +
+                  "</td></tr>",
+              )
+              .join("")
+          : '<tr><td colspan="3" class="muted">Sin resultados</td></tr>'
+
+        $("pageInfo").textContent =
+          "Página " +
+          state.page +
+          (state.totalPages ? " de " + state.totalPages : "")
+        $("first").disabled = state.page <= 1
+        $("prev").disabled = state.page <= 1
+        $("next").disabled = !state.hasNext
+        $("last").disabled = !state.totalPages || state.page >= state.totalPages
+      }
+
+      async function loadStock() {
+        const url =
+          API_STOCK + "&page=" + state.page + "&pageSize=" + state.pageSize
+        try {
+          const res = await apiFetch(url)
+          if (!res.ok) throw new Error("HTTP " + res.status)
+          const data = await res.json()
+          items = Array.isArray(data) ? data : (data.items ?? data.data ?? [])
+
+          state.total = readTotal(data)
+          state.totalPages =
+            state.total != null
+              ? Math.max(1, Math.ceil(state.total / state.pageSize))
+              : null
+          state.hasNext = state.totalPages
+            ? state.page < state.totalPages
+            : items.length === state.pageSize
+
+          if (!items.length && state.page > 1) {
+            state.page = state.totalPages ?? state.page - 1
+            return loadStock()
+          }
+          render()
+        } catch (e) {
+          $("tbody").innerHTML =
+            '<tr><td colspan="3" class="err">Error al cargar el stock: ' +
+            esc(e.message) +
+            "</td></tr>"
+        }
+      }
+
+      function goTo(p) {
+        if (state.totalPages) p = Math.min(p, state.totalPages)
+        state.page = Math.max(1, p)
+        loadStock()
+      }
+
+      // ---------- plantilla ----------
+      $("template").addEventListener("click", async () => {
+        const res = await apiFetch(API_TEMPLATE)
+        if (!res.ok)
+          return showMsg(
+            "Error al descargar la plantilla: " + res.status,
+            false,
+          )
+        const url = URL.createObjectURL(await res.blob())
+        const a = Object.assign(document.createElement("a"), {
+          href: url,
+          download: "formato_importacion.csv",
+        })
+        document.body.appendChild(a)
+        a.click()
+        a.remove()
+        URL.revokeObjectURL(url)
+      })
+
+      // ---------- importar CSV ----------
+      $("form").addEventListener("submit", async (e) => {
+        e.preventDefault()
+        const files = $("file").files
+        if (!files.length) return
+
+        $("send").disabled = true
+        showMsg("Subiendo...", true)
+
+        try {
+          const fd = new FormData()
+          for (const f of files) fd.append("file", f)
+
+          const res = await apiFetch(API_IMPORT, { method: "POST", body: fd })
+          const data = await res.json().catch(() => ({}))
+
+          if (!res.ok) {
+            let text = data.error || "Error " + res.status
+            if (data.invalid?.length) {
+              text +=
+                "\nFilas inválidas:\n" +
+                data.invalid
+                  .map((r) => "  " + r.sku + " → '" + r.cantidad + "'")
+                  .join("\n")
+            }
+            if (data.missing?.length) {
+              text += "\nSKU no encontrados: " + data.missing.join(", ")
+            }
+            showMsg(text, false)
+          } else {
+            showMsg(
+              "Importados " +
+                data.count +
+                " productos de " +
+                data.files +
+                " archivo(s).",
+              true,
+            )
+            $("form").reset()
+            loadStock()
+          }
+        } catch (err) {
+          showMsg("Error de red: " + err.message, false)
+        } finally {
+          $("send").disabled = false
+        }
+      })
+
+      // ---------- arranque ----------
+      $("first").addEventListener("click", () => goTo(1))
+      $("prev").addEventListener("click", () => goTo(state.page - 1))
+      $("next").addEventListener("click", () => goTo(state.page + 1))
+      $("last").addEventListener("click", () => goTo(state.totalPages))
+      $("pageSize").addEventListener("change", (e) => {
+        state.pageSize = Number(e.target.value)
+        state.page = 1
+        loadStock()
+      })
+      $("filter").addEventListener("input", render)
+      $("reload").addEventListener("click", loadStock)
+      loadStock()
+    </script>
+  </body>
+</html>

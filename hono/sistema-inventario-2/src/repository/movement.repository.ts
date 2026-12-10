@@ -1,6 +1,6 @@
 import { DrizzleD1Database } from "drizzle-orm/d1"
 import { MovementFilters, Pagination } from "../lib/types"
-import { and, asc, count, desc, eq, gte, lt, sql } from "drizzle-orm"
+import { and, asc, count, desc, eq, gte, inArray, lt, sql } from "drizzle-orm"
 import { location, movement, movementType, product, stock } from "../db/schema"
 import { formatMadrid, toOffset, toPage } from "../lib/utils"
 import { TransferMovement } from "../schema/globalSchemeZod"
@@ -309,5 +309,126 @@ export class MovementRepository {
         }),
     ])
     return { transferId, outId: out[0].id, inId: inn[0].id }
+  }
+
+  // POST import stock desde CSV (sobrescribe el stock de la ubicación)
+  // utilizada para importar la plantilla sku;stock
+  async importStock(
+    data: { sku: string; quantity: number }[],
+    locationId: number,
+    note: string,
+  ) {
+    const chunk = <T>(arr: T[], size: number) =>
+      Array.from({ length: Math.ceil(arr.length / size) }, (_, i) =>
+        arr.slice(i * size, i * size + size),
+      )
+
+    const [warehouse] = await this.db
+      .select({ id: location.id })
+      .from(location)
+      .where(eq(location.id, locationId))
+    if (!warehouse) {
+      throw new Error(`No existe la ubicación ${locationId}`)
+    }
+
+    await this.db
+      .insert(movementType)
+      .values({ code: "ENTRY", description: "Entrada de mercancía", sign: 1 })
+      .onConflictDoNothing()
+
+    // normaliza y deduplica (gana la última fila)
+    const bySku = new Map<string, number>()
+    for (const ele of data)
+      bySku.set(ele.sku.trim().toUpperCase(), ele.quantity)
+    const skus = [...bySku.keys()]
+    if (skus.length === 0) return { ok: true as const, count: 0 }
+
+    // resuelve todos los SKUs en bloques (D1: máx. 100 parámetros por sentencia)
+    const found = (
+      await Promise.all(
+        chunk(skus, 90).map((part) =>
+          this.db
+            .select({ id: product.id, sku: product.sku })
+            .from(product)
+            .where(inArray(product.sku, part)),
+        ),
+      )
+    ).flat()
+
+    const idBySku = new Map(found.map((p) => [p.sku.toUpperCase(), p.id]))
+    const missing = skus.filter((sku) => !idBySku.has(sku))
+
+    // crea los productos que no existen y recupera sus ids
+    if (missing.length > 0) {
+      const inserts = chunk(missing, 30).map((part) =>
+        this.db
+          .insert(product)
+          .values(part.map((sku) => ({ sku }))) // añade aquí los campos obligatorios de product
+          .onConflictDoNothing({ target: product.sku })
+          .returning({ id: product.id, sku: product.sku }),
+      )
+
+      const created = await this.db.batch(
+        inserts as unknown as [
+          (typeof inserts)[number],
+          ...(typeof inserts)[number][],
+        ],
+      )
+
+      for (const p of created.flat()) idBySku.set(p.sku.toUpperCase(), p.id)
+
+      const stillMissing = missing.filter((sku) => !idBySku.has(sku))
+      if (stillMissing.length > 0) {
+        throw new Error(
+          `No se pudieron crear los SKU: ${stillMissing.join(", ")}`,
+        )
+      }
+    }
+    const now = new Date()
+    const resolved = skus.map((sku) => ({
+      productId: idBySku.get(sku)!,
+      quantity: bySku.get(sku)!,
+    }))
+
+    const stockStatements = chunk(resolved, 25).map((part) =>
+      this.db
+        .insert(stock)
+        .values(
+          part.map((r) => ({
+            productId: r.productId,
+            locationId,
+            quantity: r.quantity,
+          })),
+        )
+        .onConflictDoUpdate({
+          target: [stock.productId, stock.locationId],
+          set: { quantity: sql`excluded.quantity`, updatedAt: now }, // sobrescribe
+        }),
+    )
+
+    const movementStatements = chunk(
+      resolved.filter((r) => r.quantity > 0), // no registra movimientos de 0 unidades
+      15,
+    ).map((part) =>
+      this.db.insert(movement).values(
+        part.map((r) => ({
+          productId: r.productId,
+          locationId,
+          movementTypeCode: "ENTRY",
+          quantity: r.quantity,
+          note,
+        })),
+      ),
+    )
+
+    const statements = [...stockStatements, ...movementStatements]
+
+    await this.db.batch(
+      statements as unknown as [
+        (typeof statements)[number],
+        ...(typeof statements)[number][],
+      ],
+    )
+    return { ok: true as const, count: resolved.length, created: missing }
   }
 }

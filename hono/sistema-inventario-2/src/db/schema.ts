@@ -48,6 +48,7 @@ export const location = sqliteTable("location", {
 export const product = sqliteTable("product", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   sku: text("sku").notNull().unique(),
+  descripcion: text("descripcion"),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })

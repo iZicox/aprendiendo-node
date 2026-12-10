@@ -1,8 +1,10 @@
 import { createFactory } from "hono/factory"
+import * as XLSX from "xlsx"
 import { AppEnv } from "../lib/types"
 import { drizzle } from "drizzle-orm/d1"
 import { MovementRepository } from "../repository/movement.repository"
 import { ProductRepository } from "../repository/product.repository"
+import { stock } from "../db/schema"
 
 const factory = createFactory<AppEnv>()
 const makeService = (d1: D1Database) => {
@@ -191,6 +193,139 @@ export const process = factory.createHandlers(async (c) => {
     if (!outcome.ok) {
       return c.json(outcome.body, outcome.status)
     }
+    count += outcome.count
+  }
+
+  return c.json({ ok: true as const, count, files: selected.length })
+})
+
+export const generateImportFormat = factory.createHandlers(async (c) => {
+  const rows = [{ sku: "prueba", stock: 1 }]
+
+  const ws = XLSX.utils.json_to_sheet(rows)
+  XLSX.utils.sheet_add_aoa(ws, [["sku", "stock"]], { origin: "A1" })
+
+  const csv = XLSX.utils.sheet_to_csv(ws, { FS: ";" })
+
+  return c.body("\uFEFF" + csv, 200, {
+    "Content-Type": "text/csv; charset=utf-8",
+    "Content-Disposition": 'attachment; filename="formato_importacion.csv"',
+    "Cache-Control": "no-store",
+  })
+})
+
+type StockLine = { sku: string; stock: number }
+
+const WAREHOUSE_ID = 1
+
+async function processCsvFile(
+  file: File,
+  service: ReturnType<typeof makeService>,
+  many: boolean,
+): Promise<FileResult> {
+  if (!file.name.toLowerCase().endsWith(".csv")) {
+    return fail(file, many, 400, "Solo se acepta .csv")
+  }
+  if (file.size === 0) return fail(file, many, 400, "Archivo vacío")
+  if (file.size > 10 * 1024 * 1024) return fail(file, many, 413, "Máximo 10 MB")
+
+  try {
+    const text = (await file.text()).replace(/^\uFEFF/, "")
+    const wb = XLSX.read(text, { type: "string", FS: ";", raw: true })
+
+    const sheet = wb.Sheets[wb.SheetNames[0] ?? ""]
+    if (sheet === undefined) return fail(file, many, 400, "CSV sin datos")
+
+    const matrix = XLSX.utils.sheet_to_json<(string | null)[]>(sheet, {
+      header: 1,
+      defval: null,
+      raw: false, // todo como texto: no se pierden ceros en SKUs tipo 00123
+    })
+
+    const header = (matrix[0] ?? []).map((h) =>
+      String(h ?? "")
+        .trim()
+        .toLowerCase(),
+    )
+    const iSku = header.indexOf("sku")
+    const iStock = header.indexOf("stock")
+    if (iSku === -1 || iStock === -1) {
+      return fail(file, many, 400, "Cabecera inválida, debe ser: sku;stock")
+    }
+
+    const invalid: { sku: string; cantidad: string }[] = []
+    const bySku = new Map<string, number>() // SKU repetido: gana la última fila
+
+    for (const row of matrix.slice(1)) {
+      const sku = String(row[iSku] ?? "").trim()
+      const raw = String(row[iStock] ?? "").trim()
+      if (!sku && !raw) continue // línea vacía
+
+      const stock = Number(raw.replace(",", "."))
+      if (!sku || raw === "" || !Number.isInteger(stock) || stock < 0) {
+        invalid.push({ sku, cantidad: raw })
+        continue
+      }
+      bySku.set(sku, stock)
+    }
+
+    if (invalid.length > 0) {
+      return fail(file, many, 422, "Filas inválidas", { invalid })
+    }
+
+    const lines: StockLine[] = [...bySku].map(([sku, stock]) => ({
+      sku,
+      stock,
+    }))
+    if (lines.length === 0)
+      return fail(file, many, 422, "El CSV no tiene líneas")
+
+    const result = await service.movementRepo.importStock(
+      lines.map((l) => ({ sku: l.sku, quantity: l.stock })),
+      WAREHOUSE_ID,
+      `Importación CSV: ${file.name}`,
+    )
+
+    return { ok: true, count: result.count }
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "Error al leer el CSV"
+    return fail(file, many, 422, message)
+  }
+}
+
+export const importCsv = factory.createHandlers(async (c) => {
+  // update stock set quantity = 0 where location_id = 1
+  await drizzle(c.env.DB).update(stock).set({ quantity: 0 })
+
+  const contentType = c.req.header("content-type") ?? ""
+  if (!contentType.includes("multipart/form-data")) {
+    return c.json<ProcessError>(
+      { error: "Content-Type debe ser multipart/form-data" },
+      400,
+    )
+  }
+
+  let form: Record<string, string | File | (string | File)[]>
+  try {
+    form = await c.req.parseBody({ all: true })
+  } catch {
+    return c.json<ProcessError>({ error: "No se pudo leer el FormData" }, 400)
+  }
+
+  const files = filesFrom(form.file)
+  const selected = files.length > 0 ? files : filesFrom(form["file[]"])
+
+  if (selected.length === 0) {
+    return c.json<ProcessError>({ error: "Falta el campo file" }, 400)
+  }
+
+  const service = makeService(c.env.DB)
+  const many = selected.length > 1
+  let count = 0
+
+  for (const file of selected) {
+    const outcome = await processCsvFile(file, service, many)
+    if (!outcome.ok) return c.json(outcome.body, outcome.status)
     count += outcome.count
   }
 
