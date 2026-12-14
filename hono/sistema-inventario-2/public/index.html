@@ -209,13 +209,28 @@
             Descargar plantilla
           </button>
         </form>
+        <p class="muted" style="margin-top: 16px">
+          Excel (.xlsx): cabecera en la fila 2 y datos desde la fila 3; SKU en
+          la columna A, descripción en la B y cantidad en la D. Pone a cero el almacén 1 y carga el
+          Excel; los negativos y ceros se descartan.
+        </p>
+        <form id="formExcel" class="row">
+          <input
+            type="file"
+            id="fileExcel"
+            name="file"
+            accept=".xlsx,.xlsm"
+            required
+          />
+          <button type="submit" id="sendExcel">Procesar Excel</button>
+        </form>
         <div id="msg"></div>
       </section>
 
       <section class="card">
         <div class="row">
           <h2 style="margin: 0; flex: 1">Stock disponible</h2>
-          <input type="search" id="filter" placeholder="Buscar SKU..." />
+          <input type="search" id="filter" placeholder="Buscar SKU o descripción..." />
           <button class="btn secondary" id="reload" type="button">
             Recargar
           </button>
@@ -225,13 +240,14 @@
           <thead>
             <tr>
               <th>SKU</th>
+              <th>Descripción</th>
               <th style="text-align: right">Stock</th>
               <th>Actualizado</th>
             </tr>
           </thead>
           <tbody id="tbody">
             <tr>
-              <td colspan="3" class="muted">Cargando...</td>
+              <td colspan="4" class="muted">Cargando...</td>
             </tr>
           </tbody>
         </table>
@@ -257,12 +273,14 @@
       const API_IMPORT = "/api/excel/import/csv"
       const API_STOCK = "/api/stock?locationId=1"
       const API_TEMPLATE = "/api/excel/import/format"
+      const API_EXCEL = "/api/excel/import/xlsx"
       const AUTH = "/api/auth"
 
       const $ = (id) => document.getElementById(id)
       let items = []
       let pending = null
       const state = {
+        q: "",
         page: 1,
         pageSize: 20,
         total: null,
@@ -283,6 +301,9 @@
               "'": "&#39;",
             })[ch],
         )
+
+      // miles con punto: 1.234 · 1.234.567
+      const fmt = (n) => Number(n).toLocaleString("de-DE")
 
       function fmtDate(v) {
         if (!v) return ""
@@ -372,19 +393,17 @@
       }
 
       function render() {
-        const q = $("filter").value.trim().toUpperCase()
-        const list = q
-          ? items.filter((i) => String(i.sku).toUpperCase().includes(q))
-          : items
+        // el filtro lo hace el servidor: busca en todas las páginas
+        const list = items
         const units = list.reduce((n, i) => n + Number(i.quantity || 0), 0)
 
         $("summary").textContent =
           (state.total != null
-            ? state.total.toLocaleString("es-ES") + " productos en total · "
+            ? fmt(state.total) + " productos en total · "
             : "") +
           list.length +
           " en esta página · " +
-          units.toLocaleString("es-ES") +
+          fmt(units) +
           " unidades"
 
         $("tbody").innerHTML = list.length
@@ -393,18 +412,20 @@
                 (i) =>
                   "<tr><td>" +
                   esc(i.sku) +
+                  "</td><td>" +
+                  esc(i.descripcion) +
                   "</td>" +
                   '<td class="num' +
                   (Number(i.quantity) <= 0 ? " zero" : "") +
                   '">' +
-                  esc(i.quantity) +
+                  esc(fmt(i.quantity)) +
                   "</td>" +
                   "<td>" +
                   esc(fmtDate(i.updatedAt)) +
                   "</td></tr>",
               )
               .join("")
-          : '<tr><td colspan="3" class="muted">Sin resultados</td></tr>'
+          : '<tr><td colspan="4" class="muted">Sin resultados</td></tr>'
 
         $("pageInfo").textContent =
           "Página " +
@@ -418,7 +439,12 @@
 
       async function loadStock() {
         const url =
-          API_STOCK + "&page=" + state.page + "&pageSize=" + state.pageSize
+          API_STOCK +
+          "&page=" +
+          state.page +
+          "&pageSize=" +
+          state.pageSize +
+          (state.q ? "&q=" + encodeURIComponent(state.q) : "")
         try {
           const res = await apiFetch(url)
           if (!res.ok) throw new Error("HTTP " + res.status)
@@ -441,7 +467,7 @@
           render()
         } catch (e) {
           $("tbody").innerHTML =
-            '<tr><td colspan="3" class="err">Error al cargar el stock: ' +
+            '<tr><td colspan="4" class="err">Error al cargar el stock: ' +
             esc(e.message) +
             "</td></tr>"
         }
@@ -472,20 +498,18 @@
         URL.revokeObjectURL(url)
       })
 
-      // ---------- importar CSV ----------
-      $("form").addEventListener("submit", async (e) => {
-        e.preventDefault()
-        const files = $("file").files
-        if (!files.length) return
+      // ---------- subida de archivos (CSV y Excel) ----------
+      async function subirArchivo(url, input, button, form) {
+        if (!input.files.length) return
 
-        $("send").disabled = true
+        button.disabled = true
         showMsg("Subiendo...", true)
 
         try {
           const fd = new FormData()
-          for (const f of files) fd.append("file", f)
+          for (const f of input.files) fd.append("file", f)
 
-          const res = await apiFetch(API_IMPORT, { method: "POST", body: fd })
+          const res = await apiFetch(url, { method: "POST", body: fd })
           const data = await res.json().catch(() => ({}))
 
           if (!res.ok) {
@@ -502,22 +526,43 @@
             }
             showMsg(text, false)
           } else {
-            showMsg(
+            let text =
               "Importados " +
-                data.count +
-                " productos de " +
-                data.files +
-                " archivo(s).",
-              true,
-            )
-            $("form").reset()
+              data.count +
+              " productos de " +
+              data.files +
+              " archivo(s)."
+            if (data.created?.length) {
+              text += " SKU nuevos creados: " + data.created.length + "."
+            }
+            showMsg(text, true)
+            form.reset()
             loadStock()
           }
         } catch (err) {
           showMsg("Error de red: " + err.message, false)
         } finally {
-          $("send").disabled = false
+          button.disabled = false
         }
+      }
+
+      // ---------- importar CSV ----------
+      $("form").addEventListener("submit", (e) => {
+        e.preventDefault()
+        subirArchivo(API_IMPORT, $("file"), $("send"), $("form"))
+      })
+
+      // ---------- importar Excel ----------
+      $("formExcel").addEventListener("submit", (e) => {
+        e.preventDefault()
+        if (!$("fileExcel").files.length) return
+        if (
+          !confirm(
+            "Esto pone a cero el stock del almacén 1 y lo sustituye por el del Excel. ¿Continuar?",
+          )
+        )
+          return
+        subirArchivo(API_EXCEL, $("fileExcel"), $("sendExcel"), $("formExcel"))
       })
 
       // ---------- arranque ----------
@@ -530,7 +575,16 @@
         state.page = 1
         loadStock()
       })
-      $("filter").addEventListener("input", render)
+      // búsqueda: espera 300 ms tras la última tecla y vuelve a la página 1
+      let filtroTimer = null
+      $("filter").addEventListener("input", () => {
+        clearTimeout(filtroTimer)
+        filtroTimer = setTimeout(() => {
+          state.q = $("filter").value.trim()
+          state.page = 1
+          loadStock()
+        }, 300)
+      })
       $("reload").addEventListener("click", loadStock)
       loadStock()
     </script>

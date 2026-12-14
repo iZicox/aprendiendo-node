@@ -1,6 +1,6 @@
 import { DrizzleD1Database } from "drizzle-orm/d1"
 import { location, product, stock } from "../db/schema"
-import { and, asc, count, eq, gt } from "drizzle-orm"
+import { and, asc, count, eq, gt, sql } from "drizzle-orm"
 import { Pagination } from "../lib/types"
 import { sumQty, toOffset, toPage } from "../lib/utils"
 
@@ -8,6 +8,7 @@ const stockFields = {
   productId: stock.productId,
   locationId: stock.locationId,
   sku: product.sku,
+  descripcion: product.descripcion,
   locationCode: location.code,
   quantity: stock.quantity,
 }
@@ -18,24 +19,33 @@ export class StockRepository {
     this.db = db
   }
 
-  // GET /stock?page=&pageSize=
+  // GET /stock?page=&pageSize=&q=
   // inventario de cada producto y su ubicacion con paginacion sin agrupar
   // una fila por combinacion de producto y ubicacion, un producto puede tener varias filas si esta en varicas ubicaciones
-  async getAll(opts: Pagination) {
+  // q: busca en SKU o descripcion, sin distinguir mayusculas, en todas las paginas
+  // instr sobre lower() evita escapar los comodines de LIKE; lower() de SQLite solo cambia A-Z
+  async getAll(opts: Pagination, q?: string) {
+    const needle = q?.trim().toLowerCase()
+    const busqueda = needle
+      ? sql`(instr(lower(${product.sku}), ${needle}) > 0 OR instr(lower(${product.descripcion}), ${needle}) > 0)`
+      : undefined
+    const where = and(gt(stock.quantity, 0), busqueda)
+
     const [items, [{ total }]] = await this.db.batch([
       this.db
         .select(stockFields)
         .from(stock)
         .innerJoin(product, eq(product.id, stock.productId))
         .innerJoin(location, eq(location.id, stock.locationId))
-        .where(gt(stock.quantity, 0))
+        .where(where)
         .orderBy(asc(location.code), asc(product.sku))
         .limit(opts.pageSize)
         .offset(toOffset(opts)),
       this.db
         .select({ total: count() })
         .from(stock)
-        .where(gt(stock.quantity, 0)),
+        .innerJoin(product, eq(product.id, stock.productId))
+        .where(where),
     ])
     return toPage(items, total, opts)
   }

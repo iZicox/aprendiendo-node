@@ -311,12 +311,14 @@ export class MovementRepository {
     return { transferId, outId: out[0].id, inId: inn[0].id }
   }
 
-  // POST import stock desde CSV (sobrescribe el stock de la ubicación)
-  // utilizada para importar la plantilla sku;stock
+  // POST import stock desde CSV o Excel (sobrescribe el stock de la ubicación)
+  // resetLocation: pone a 0 el stock de esa ubicación en el MISMO batch que las cargas,
+  // así un fallo deja el stock intacto en vez de a medias.
   async importStock(
-    data: { sku: string; quantity: number }[],
+    data: { sku: string; quantity: number; descripcion?: string | null }[],
     locationId: number,
     note: string,
+    options: { resetLocation?: boolean } = {},
   ) {
     const chunk = <T>(arr: T[], size: number) =>
       Array.from({ length: Math.ceil(arr.length / size) }, (_, i) =>
@@ -336,12 +338,18 @@ export class MovementRepository {
       .values({ code: "ENTRY", description: "Entrada de mercancía", sign: 1 })
       .onConflictDoNothing()
 
-    // normaliza y deduplica (gana la última fila)
+    // normaliza y deduplica (gana la última fila); sin SKU no hay producto que cargar
     const bySku = new Map<string, number>()
-    for (const ele of data)
-      bySku.set(ele.sku.trim().toUpperCase(), ele.quantity)
+    const descBySku = new Map<string, string | null>()
+    for (const ele of data) {
+      const sku = ele.sku.trim().toUpperCase()
+      if (sku === "") continue
+      bySku.set(sku, ele.quantity)
+      descBySku.set(sku, ele.descripcion?.trim() || null)
+    }
     const skus = [...bySku.keys()]
-    if (skus.length === 0) return { ok: true as const, count: 0 }
+    if (skus.length === 0)
+      return { ok: true as const, count: 0, created: [] as string[] }
 
     // resuelve todos los SKUs en bloques (D1: máx. 100 parámetros por sentencia)
     const found = (
@@ -355,34 +363,40 @@ export class MovementRepository {
       )
     ).flat()
 
-    const idBySku = new Map(found.map((p) => [p.sku.toUpperCase(), p.id]))
-    const missing = skus.filter((sku) => !idBySku.has(sku))
+    const existing = new Set(found.map((p) => p.sku.toUpperCase()))
+    const missing = skus.filter((sku) => !existing.has(sku))
 
-    // crea los productos que no existen y recupera sus ids
-    if (missing.length > 0) {
-      const inserts = chunk(missing, 30).map((part) =>
-        this.db
-          .insert(product)
-          .values(part.map((sku) => ({ sku }))) // añade aquí los campos obligatorios de product
-          .onConflictDoNothing({ target: product.sku })
-          .returning({ id: product.id, sku: product.sku }),
-      )
-
-      const created = await this.db.batch(
-        inserts as unknown as [
-          (typeof inserts)[number],
-          ...(typeof inserts)[number][],
-        ],
-      )
-
-      for (const p of created.flat()) idBySku.set(p.sku.toUpperCase(), p.id)
-
-      const stillMissing = missing.filter((sku) => !idBySku.has(sku))
-      if (stillMissing.length > 0) {
-        throw new Error(
-          `No se pudieron crear los SKU: ${stillMissing.join(", ")}`,
+    // upsert: crea los SKU nuevos y actualiza la descripción de los existentes.
+    // coalesce: si la fila no trae descripción (p. ej. CSV), se conserva la que ya tenía.
+    // 45 filas x 2 parámetros = 90 (D1: máx. 100 por sentencia)
+    const upserts = chunk(skus, 45).map((part) =>
+      this.db
+        .insert(product)
+        .values(
+          part.map((sku) => ({ sku, descripcion: descBySku.get(sku) ?? null })),
         )
-      }
+        .onConflictDoUpdate({
+          target: product.sku,
+          set: {
+            descripcion: sql`coalesce(excluded.descripcion, ${product.descripcion})`,
+          },
+        })
+        .returning({ id: product.id, sku: product.sku }),
+    )
+
+    const upserted = await this.db.batch(
+      upserts as unknown as [
+        (typeof upserts)[number],
+        ...(typeof upserts)[number][],
+      ],
+    )
+
+    const idBySku = new Map(
+      upserted.flat().map((p) => [p.sku.toUpperCase(), p.id]),
+    )
+    const stillMissing = skus.filter((sku) => !idBySku.has(sku))
+    if (stillMissing.length > 0) {
+      throw new Error(`No se pudieron crear los SKU: ${stillMissing.join(", ")}`)
     }
     const now = new Date()
     const resolved = skus.map((sku) => ({
@@ -421,7 +435,16 @@ export class MovementRepository {
       ),
     )
 
-    const statements = [...stockStatements, ...movementStatements]
+    const reset = options.resetLocation
+      ? [
+          this.db
+            .update(stock)
+            .set({ quantity: 0, updatedAt: now })
+            .where(eq(stock.locationId, locationId)),
+        ]
+      : []
+
+    const statements = [...reset, ...stockStatements, ...movementStatements]
 
     await this.db.batch(
       statements as unknown as [

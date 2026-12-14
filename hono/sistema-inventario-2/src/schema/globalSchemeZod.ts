@@ -10,7 +10,8 @@ export const codeScheme = z.string().trim().min(1).toUpperCase()
 /**
  * USER SCHEMES
  */
-export const emailSchema = z.email()
+// se normaliza antes de validar: "  Juan@Mail.COM " se guarda y busca como "juan@mail.com"
+export const emailSchema = z.string().trim().toLowerCase().pipe(z.email())
 export const emailSchemaParam = z.object({ email: emailSchema })
 
 const passwordScheme = z.string().min(8)
@@ -85,6 +86,11 @@ export const paginationSchema = z.object({
     emptyToUndefined,
     z.coerce.number().int().min(1).max(100).default(20),
   ),
+})
+
+// Query del listado de stock: paginacion + busqueda por SKU o descripcion
+export const stockListQuerySchema = paginationSchema.extend({
+  q: z.preprocess(emptyToUndefined, z.string().trim().max(100).optional()),
 })
 
 // Query del listado de productos: paginacion + filtro de stock 0

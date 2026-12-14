@@ -331,3 +331,144 @@ export const importCsv = factory.createHandlers(async (c) => {
 
   return c.json({ ok: true as const, count, files: selected.length })
 })
+
+// Formato de formato-decada.xlsx: fila 1 título, fila 2 cabecera, datos desde la fila 3
+const EXCEL_FIRST_DATA_ROW = 2 // índice base 0 de la primera fila de datos
+const EXCEL_SKU_COL = 0 // columna A: código de artículo
+const EXCEL_DESC_COL = 1 // columna B: nombre del artículo (descripción)
+const EXCEL_QTY_COL = 3 // columna D: cantidad
+const EXCEL_WAREHOUSE_ID = 1 // ALMACEN-1 en seed.sql
+
+export const importExcell = factory.createHandlers(async (c) => {
+  const contentType = c.req.header("content-type") ?? ""
+  if (!contentType.includes("multipart/form-data")) {
+    return c.json<ProcessError>(
+      { error: "Content-Type debe ser multipart/form-data" },
+      400,
+    )
+  }
+
+  let form: Record<string, string | File | (string | File)[]>
+  try {
+    form = await c.req.parseBody({ all: true })
+  } catch {
+    return c.json<ProcessError>({ error: "No se pudo leer el FormData" }, 400)
+  }
+
+  const files = filesFrom(form.file)
+  const selected = files.length > 0 ? files : filesFrom(form["file[]"])
+
+  if (selected.length === 0) {
+    return c.json<ProcessError>({ error: "Falta el campo file" }, 400)
+  }
+  if (selected.length > 1) {
+    return c.json<ProcessError>({ error: "Envía un solo Excel" }, 400)
+  }
+
+  // validaciones antes de tocar la base: un archivo malo no pone el stock a cero
+  const file = selected[0]
+  const name = file.name.toLowerCase()
+  if (!name.endsWith(".xlsx") && !name.endsWith(".xlsm")) {
+    return c.json<ProcessError>(
+      { error: "Solo se acepta .xlsx o .xlsm", file: file.name },
+      400,
+    )
+  }
+  if (file.size === 0) {
+    return c.json<ProcessError>(
+      { error: "Archivo vacío", file: file.name },
+      400,
+    )
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    return c.json<ProcessError>(
+      { error: "Máximo 10 MB", file: file.name },
+      413,
+    )
+  }
+
+  const bytes = new Uint8Array(await file.arrayBuffer())
+  if (bytes.byteLength < 4 || bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
+    return c.json<ProcessError>(
+      { error: "El binario no es un xlsx válido", file: file.name },
+      400,
+    )
+  }
+
+  let matrix: (string | number | boolean | null)[][]
+  try {
+    const wb = XLSX.read(bytes, { type: "array" })
+    const sheet = wb.Sheets[wb.SheetNames[0] ?? ""] // primera hoja
+    if (sheet === undefined) {
+      return c.json<ProcessError>(
+        { error: "El Excel no tiene hojas", file: file.name },
+        400,
+      )
+    }
+    // blankrows:false: las filas vacías no cuentan, así que "fila 3" es la 3.ª con contenido
+    matrix = XLSX.utils.sheet_to_json<(string | number | boolean | null)[]>(
+      sheet,
+      { header: 1, defval: null, blankrows: false },
+    )
+  } catch {
+    return c.json<ProcessError>(
+      { error: "No se pudo leer el Excel", file: file.name },
+      422,
+    )
+  }
+
+  const invalid: { sku: string; cantidad: string }[] = []
+  const lines: { sku: string; quantity: number; descripcion: string | null }[] =
+    []
+
+  for (const row of matrix.slice(EXCEL_FIRST_DATA_ROW)) {
+    const rawSku = row[EXCEL_SKU_COL]
+    const sku = rawSku == null ? "" : String(rawSku).trim()
+    if (sku === "") continue // fila vacía o sin código
+
+    const rawDesc = row[EXCEL_DESC_COL]
+    const descripcion =
+      rawDesc == null ? null : String(rawDesc).trim() || null
+
+    const rawQty = row[EXCEL_QTY_COL]
+    const texto = rawQty == null ? "" : String(rawQty).trim()
+    if (texto === "") continue // sin cantidad: nada que cargar
+
+    const quantity = Number(texto.replace(",", "."))
+    if (Number.isNaN(quantity) || !Number.isInteger(quantity)) {
+      invalid.push({ sku, cantidad: texto })
+      continue
+    }
+    if (quantity <= 0) continue // stock en negativo o cero: se descarta
+
+    lines.push({ sku, quantity, descripcion })
+  }
+
+  if (invalid.length > 0) {
+    return c.json<ProcessError>(
+      { error: "Cantidades inválidas", file: file.name, invalid },
+      422,
+    )
+  }
+  if (lines.length === 0) {
+    return c.json<ProcessError>(
+      { error: "El Excel no tiene líneas con stock positivo", file: file.name },
+      422,
+    )
+  }
+
+  const service = makeService(c.env.DB)
+  const result = await service.movementRepo.importStock(
+    lines,
+    EXCEL_WAREHOUSE_ID,
+    `Importación Excel: ${file.name}`,
+    { resetLocation: true }, // pone a 0 el almacén 1 y carga el Excel, en un solo batch
+  )
+
+  return c.json({
+    ok: true as const,
+    count: result.count,
+    created: result.created,
+    files: 1,
+  })
+})

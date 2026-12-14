@@ -9,6 +9,7 @@ import {
   productIdSchemeParam,
   productInLocationParam,
   skuParam,
+  stockListQuerySchema,
 } from "../schema/globalSchemeZod"
 import { NotFoundError } from "../lib/errors"
 import { LocationRepository } from "../repository/location.repository"
@@ -26,11 +27,11 @@ const makeServices = (d1: D1Database) => {
 }
 
 export const getAll = factory.createHandlers(
-  zValidator("query", paginationSchema),
+  zValidator("query", stockListQuerySchema),
   async (c) => {
-    const { page, pageSize } = c.req.valid("query")
+    const { page, pageSize, q } = c.req.valid("query")
     const { stockRepo } = await makeServices(c.env.DB)
-    const result = await stockRepo.getAll({ page: page, pageSize: pageSize })
+    const result = await stockRepo.getAll({ page: page, pageSize: pageSize }, q)
     return c.json(result)
   },
 )
