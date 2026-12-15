@@ -7,7 +7,7 @@
     "extends": "standard"
   },
   "scripts": {
-    "dev": "node --watch --env-file=.env index.js",
+    "dev:01": "node --watch --env-file=.env 01.http.js",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
   "keywords": [],
