@@ -10,7 +10,11 @@
     "dev:03": "node 03.fs-read-file-sync.js",
     "dev:04:01": "node 04.01.fs-async-await-parallel.js",
     "dev:04:02": "node 04.02.fsAsyncAwait.js",
-    "dev:04:03": "node 04.03.fs-promise.js"
+    "dev:04:03": "node 04.03.fs-promise.js",
+    "dev:05": "node 05.path.js",
+    "dev:06": "node 06.ls.js",
+    "dev:07": "node 07.process.js",
+    "dev:09": "node --env-file=.env 09.http.js"
   },
   "keywords": [],
   "author": "",
