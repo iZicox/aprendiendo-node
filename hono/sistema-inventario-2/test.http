@@ -162,3 +162,8 @@ Content-Type: application/json
     "quantity": 10,
     "note": "prueba"
 }
+###
+
+GET http://127.0.0.1:8787/api/wordpress/stock/sku/AAA008-42
+Authorization: Bearer 99da86e680dc3c966f515d5c2affb0c081bafc702b06b7f987ec27b367ea4bc0
+

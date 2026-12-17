@@ -7,7 +7,7 @@
     "directory": "./public",
   },
   "secrets": {
-    "required": ["JWT_SECRET"],
+    "required": ["JWT_SECRET", "WP_TOKEN"],
   },
   // "compatibility_flags": [
   //   "nodejs_compat"

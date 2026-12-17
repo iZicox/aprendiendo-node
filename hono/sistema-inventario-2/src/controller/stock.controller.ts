@@ -14,6 +14,8 @@ import {
 import { NotFoundError } from "../lib/errors"
 import { LocationRepository } from "../repository/location.repository"
 import { ProductRepository } from "../repository/product.repository"
+import { product } from "../db/schema"
+import { eq, sql } from "drizzle-orm"
 
 const factory = createFactory<AppEnv>()
 
@@ -136,6 +138,33 @@ export const getBySku = factory.createHandlers(
   async (c) => {
     const { sku } = c.req.valid("param")
     const result = await makeServices(c.env.DB).stockRepo.getBySku(sku)
+    return c.json(result)
+  },
+)
+
+export const getProductTotalBySku = factory.createHandlers(
+  zValidator("param", skuParam),
+  async (c) => {
+    const { sku } = c.req.valid("param")
+    const db = drizzle(c.env.DB)
+
+    const row = await db
+      .select({ id: product.id })
+      .from(product)
+      .where(eq(sql`upper(${product.sku})`, sku.toUpperCase()))
+      .get()
+
+    if (!row) {
+      throw new NotFoundError("Producto no encontrado")
+    }
+
+    const result = await makeServices(c.env.DB).stockRepo.getProductTotal(
+      row.id,
+    )
+    if (!result) {
+      throw new NotFoundError("Stock no encontrado")
+    }
+
     return c.json(result)
   },
 )
