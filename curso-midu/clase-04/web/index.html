@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Películas</title>
+
+    <style>
+      body {
+        font-family: Arial, sans-serif;
+        background-color: #f4f4f4;
+        padding: 20px;
+      }
+
+      h1 {
+        text-align: center;
+      }
+
+      main {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+        gap: 20px;
+      }
+
+      article {
+        background-color: white;
+        padding: 15px;
+        border: 1px solid #ddd;
+        border-radius: 8px;
+      }
+
+      img {
+        width: 100%;
+        height: 320px;
+        object-fit: cover;
+        border-radius: 5px;
+      }
+
+      h2 {
+        font-size: 18px;
+      }
+
+      p {
+        font-size: 14px;
+        margin: 6px 0;
+      }
+
+      form div {
+        margin-bottom: 20px;
+      }
+    </style>
+  </head>
+
+  <body>
+    <h1>🎬 Catálogo de películas</h1>
+    <div>
+      <fieldset>
+        <legend>Insertar pelicula</legend>
+        <div>
+          <label for="">Titulo:</label>
+          <input type="text" id="titulo" />
+        </div>
+
+        <div>
+          <label for="">Año:</label>
+          <input type="number" id="anio" />
+        </div>
+
+        <div>
+          <label for="">Director:</label>
+          <input type="text" id="director" />
+        </div>
+
+        <div>
+          <label for="">Genero:</label>
+          <input type="text" id="genero" />
+        </div>
+
+        <div>
+          <label for="">Rating:</label>
+          <input type="number" id="rating" />
+        </div>
+
+        <button id="enviar">Enviar</button>
+      </fieldset>
+    </div>
+    <main></main>
+
+    <script type="module">
+      const API_URL = "http://localhost:1234/movies"
+
+      const main = document.querySelector("main")
+
+      async function getMovies() {
+        try {
+          const response = await fetch(API_URL)
+
+          if (!response.ok) {
+            throw new Error(`Error HTTP: ${response.status}`)
+          }
+
+          const movies = await response.json()
+
+          main.replaceChildren()
+
+          movies.forEach((movie) => {
+            const article = document.createElement("article")
+
+            article.dataset.id = movie.id
+
+            const img = document.createElement("img")
+            img.src = movie.poster
+            img.alt = movie.title
+
+            const title = document.createElement("h2")
+            title.textContent = `${movie.title} (${movie.year})`
+
+            const director = document.createElement("p")
+            director.textContent = `Director: ${movie.director}`
+
+            const duration = document.createElement("p")
+            duration.textContent = `Duración: ${movie.duration} min`
+
+            const genre = document.createElement("p")
+            genre.textContent = `Género: ${movie.genre.join(", ")}`
+
+            const rate = document.createElement("p")
+            rate.textContent = `⭐ ${movie.rate}/10`
+
+            const deleteBtn = document.createElement("button")
+            deleteBtn.textContent = "Eliminar"
+            deleteBtn.id = movie.id
+            deleteBtn.addEventListener("click", async (e) => {
+              const response = await fetch(
+                `http://localhost:1234/movies/${movie.id}`,
+                {
+                  method: "DELETE",
+                },
+              )
+              if (response.ok) {
+                window.location.reload()
+              }
+            })
+
+            article.append(
+              img,
+              title,
+              director,
+              duration,
+              genre,
+              rate,
+              deleteBtn,
+            )
+
+            main.append(article)
+          })
+        } catch (error) {
+          console.error(error)
+          main.textContent = "Error al cargar las películas"
+        }
+      }
+
+      getMovies()
+
+      async function createMovie() {
+        document.getElementById("enviar").addEventListener("click", () => {
+          const title = document.getElementById("titulo")
+          const anio = document.getElementById("anio")
+          const director = document.getElementById("director")
+          const genero = document.getElementById("genero")
+          const rating = document.getElementById("rating")
+
+          console.log(title.value)
+        })
+      }
+
+      createMovie()
+    </script>
+  </body>
+</html>
