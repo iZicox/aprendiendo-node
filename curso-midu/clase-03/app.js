@@ -9,6 +9,7 @@ const ACCEPTED_ORIGINS = ["http://localhost:5500", "http://localhost:1234"]
 
 const app = express()
 
+// middleware duracion de la peticion
 app.use((req, res, next) => {
   const antes = Date.now()
 
@@ -21,7 +22,10 @@ app.use((req, res, next) => {
   next()
 })
 
+// quitar marca de express
 app.disable("x-powered-by")
+
+// middleware para leer json de entrada
 app.use(express.json())
 
 // este es el middleware manual para permitir el cors y pre flight
@@ -30,7 +34,7 @@ app.use((req, res, next) => {
   res.header("Access-Control-Allow-Origin", "http://localhost:5500")
   // metodos permitidos al hacer pre flight
   res.header("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE")
-  //
+  // permitir enviar un content type
   res.header("Access-Control-Allow-Headers", "Content-Type")
 
   // ver el origen
