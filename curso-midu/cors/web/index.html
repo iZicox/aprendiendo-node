@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Document</title>
+    <script type="module">
+        async function main() {
+            console.log('inicio')
+            const producto = await fetch('http://localhost:3000/products/1').then(res => res.json())
+            let lista = document.getElementById('lista')
+            lista.innerHTML += `<li>${producto.id}</li>`
+            lista.innerHTML += `<li>${producto.title}</li>`
+            lista.innerHTML += `<li>${producto.brand}</li>`
+        }
+
+        window.onload = main
+    </script>
+</head>
+
+<body>
+    <h1>Test API</h1>
+    <h3>Producto</h3>
+    <ul id="lista">
+
+    </ul>
+</body>
+
+</html>
