@@ -72,6 +72,16 @@
         </div>
 
         <div>
+          <label for="">Duracion:</label>
+          <input type="number" id="duration" />
+        </div>
+
+        <div>
+          <label for="">Poster link:</label>
+          <input type="text" id="poster" />
+        </div>
+
+        <div>
           <label for="">Genero:</label>
           <input type="text" id="genero" />
         </div>
@@ -163,18 +173,52 @@
       getMovies()
 
       async function createMovie() {
-        document.getElementById("enviar").addEventListener("click", () => {
-          const title = document.getElementById("titulo").value
-          const anio = Number(document.getElementById("anio").value)
-          const director = document.getElementById("director").value
-          const genero = document.getElementById("genero").value
-          const rating = Number(document.getElementById("rating").value)
+        document
+          .getElementById("enviar")
+          .addEventListener("click", async () => {
+            const title = document.getElementById("titulo").value
+            const anio = Number(document.getElementById("anio").value)
+            const director = document.getElementById("director").value
+            const genero = document.getElementById("genero").value
+            const rating = Number(document.getElementById("rating").value)
+            const duration = Number(document.getElementById("duration").value)
+            const poster = document.getElementById("poster").value
 
-          console.log(title.value)
-        })
+            const genreArr = genero
+              .split(",")
+              .map((g) => g.trim())
+              .filter(Boolean)
+
+            if (anio <= 1900) return
+            if (rating < 0 || rating > 10) return
+
+            const response = await fetch("http://localhost:1234/movies", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({
+                title: title,
+                year: anio,
+                director: director,
+                duration: duration,
+                poster: poster,
+                genre: genreArr,
+                rate: rating,
+              }),
+            })
+
+            if (!response.ok) {
+              const error = await response.text()
+              console.error(error)
+              return
+            }
+
+            window.location.reload()
+          })
       }
 
-      createMovie()
+      await createMovie()
     </script>
   </body>
 </html>
