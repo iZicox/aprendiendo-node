@@ -1,6 +1,6 @@
+drop database if exists moviesdb;
 
-
-create database if not exists moviesdb;
+create database moviesdb;
 
 use moviesdb;
 
@@ -25,8 +25,7 @@ create table movie_genre(
     primary key (movie_id, genre_id),
     foreign key (movie_id) references movies(id),
     foreign key (genre_id) references genre(id)
-)
-;
+);
 
 -- Géneros
 insert into genre (name) values
