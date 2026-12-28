@@ -164,11 +164,11 @@
 
       async function createMovie() {
         document.getElementById("enviar").addEventListener("click", () => {
-          const title = document.getElementById("titulo")
-          const anio = document.getElementById("anio")
-          const director = document.getElementById("director")
-          const genero = document.getElementById("genero")
-          const rating = document.getElementById("rating")
+          const title = document.getElementById("titulo").value
+          const anio = Number(document.getElementById("anio").value)
+          const director = document.getElementById("director").value
+          const genero = document.getElementById("genero").value
+          const rating = Number(document.getElementById("rating").value)
 
           console.log(title.value)
         })
