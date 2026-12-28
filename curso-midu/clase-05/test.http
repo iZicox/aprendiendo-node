@@ -1,0 +1,30 @@
+GET http://localhost:1234/movies
+###
+GET http://localhost:1234/movies/08f99a67-3207-43e7-992a-1fdeaa06f29d
+###
+GET http://localhost:1234/movies/36013718-e9a6-40bd-b9f8-fe989a17f781
+###
+POST http://localhost:1234/movies
+Content-Type: application/json
+
+{
+    "title": "Scareface",
+    "year": 1983,
+    "director": "Brian De Palma",
+    "duration": 163,
+    "poster": "https://static.wikia.nocookie.net/doblaje/images/0/01/Scarface1983BluRayCover.png/revision/latest?cb=20211004001444&path-prefix=es",
+    "genre": [
+        "Crime", "Drama"
+    ],
+    "rate": 8.3
+}
+###
+PATCH http://localhost:1234/movies/08f99a67-3207-43e7-992a-1fdeaa06f29d
+Content-Type: application/json
+
+{
+   "director": "pepe"
+}
+
+###
+DELETE http://localhost:1234/movies/e8778708-5217-45c5-aeef-3b60e4543997
