@@ -3,7 +3,7 @@ import { moviesRouter } from "./routes/movies.js"
 import { Middleware } from "./middlewares/movies.js"
 
 const PORT = process.env.PORT ?? 1234
-const ACCEPTED_ORIGINS = ["http://localhost:5500", "http://localhost:1234"]
+//const ACCEPTED_ORIGINS = ["http://localhost:5500", "http://localhost:1234"]
 
 const app = express()
 
