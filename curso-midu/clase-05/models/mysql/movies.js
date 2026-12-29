@@ -74,7 +74,10 @@ export class MovieModel {
     }
   }
 
-  static async getAll({ genre }) {
-    return true == genre
+  static async getAll() {
+    const [movies] = await conn.query(`select
+        bin_to_uuid(id) id, title, year, director, duration, poster, rate 
+        from movies`)
+    return movies
   }
 }

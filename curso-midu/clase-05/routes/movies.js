@@ -2,14 +2,20 @@ import { Router } from "express"
 
 import { MovieController } from "../controllers/movies.js"
 
-export const moviesRouter = Router()
+export const createMovieRouter = ({ movieModel }) => {
+  const moviesRouter = Router()
 
-moviesRouter.post("/", MovieController.create)
+  const movieController = new MovieController({ movieModel })
 
-moviesRouter.get("/", MovieController.getAll)
+  moviesRouter.post("/", movieController.create)
 
-moviesRouter.get("/:id", MovieController.getById)
+  moviesRouter.get("/", movieController.getAll)
 
-moviesRouter.patch("/:id", MovieController.update)
+  moviesRouter.get("/:id", movieController.getById)
 
-moviesRouter.delete("/:id", MovieController.delete)
+  moviesRouter.patch("/:id", movieController.update)
+
+  moviesRouter.delete("/:id", movieController.delete)
+
+  return moviesRouter
+}

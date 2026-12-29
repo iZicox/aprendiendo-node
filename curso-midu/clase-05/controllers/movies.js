@@ -1,47 +1,51 @@
-import { MovieModel } from "../models/local-file-system/movies.js"
 import { validateMovie, validatePartialMovie } from "../schemas/movies.js"
 
 export class MovieController {
-  static async create(req, res) {
+  constructor({ movieModel }) {
+    this.movieModel = movieModel
+  }
+  create = async (req, res) => {
     const result = validateMovie(req.body)
+
     if (!result.success) {
       return res.status(400).json({ error: JSON.parse(result.error.message) })
     }
-    const input = req.body
-    const newMovie = await MovieModel.create({ input })
+
+    const newMovie = await this.movieModel.create({ input: result.data })
+
     if (newMovie) {
       return res.status(201).json(newMovie)
     }
+
     return res.status(400).json({ error: "Error al crear" })
   }
-  static async getAll(req, res) {
-    const { genre } = req.query
-    const movies = await MovieModel.getAll({ genre })
+  getAll = async (req, res) => {
+    const movies = await this.movieModel.getAll()
     return res.json(movies)
   }
 
-  static async getById(req, res) {
+  getById = async (req, res) => {
     const { id } = req.params
-    const movie = await MovieModel.getById({ id })
+    const movie = await this.movieModel.getById({ id })
     if (movie) return res.json(movie)
     return res.status(404).json({ message: "Not found" })
   }
-  static async update(req, res) {
+  update = async (req, res) => {
     const result = validatePartialMovie(req.body)
     if (!result.success) {
       return res.status(400).json({ error: JSON.parse(result.error.message) })
     }
     const { id } = req.params
-    const updated = await MovieModel.update({ id, input: result.data })
+    const updated = await this.movieModel.update({ id, input: result.data })
     if (updated) {
       return res.json(updated)
     }
     return res.status(404).json({ error: "Movie not found" })
   }
-  static async delete(req, res) {
+  delete = async (req, res) => {
     const { id } = req.params
 
-    const deleted = await MovieModel.delete({ id })
+    const deleted = await this.movieModel.delete({ id })
 
     if (deleted) {
       return res.status(204).end()
