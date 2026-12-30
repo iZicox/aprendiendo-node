@@ -23,5 +23,3 @@ export const createApp = ({ movieModel }) => {
 
   app.listen(PORT, () => console.log(`Server listening on port:${PORT}`))
 }
-
-//const ACCEPTED_ORIGINS = ["http://localhost:5500", "http://localhost:1234"]

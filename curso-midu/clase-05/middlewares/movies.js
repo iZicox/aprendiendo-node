@@ -1,3 +1,4 @@
+//const ACCEPTED_ORIGINS = ["http://localhost:5500", "http://localhost:1234"]
 export class Middleware {
   static responseDuration(req, res, next) {
     const antes = Date.now()
