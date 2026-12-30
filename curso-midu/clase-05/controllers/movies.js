@@ -20,7 +20,8 @@ export class MovieController {
     return res.status(400).json({ error: "Error al crear" })
   }
   getAll = async (req, res) => {
-    const movies = await this.movieModel.getAll()
+    const { genre } = req.query
+    const movies = await this.movieModel.getAll({ genre })
     return res.json(movies)
   }
 
@@ -36,7 +37,24 @@ export class MovieController {
       return res.status(400).json({ error: JSON.parse(result.error.message) })
     }
     const { id } = req.params
-    const updated = await this.movieModel.update({ id, input: result.data })
+
+    const [exists] = await this.movieModel.getById({ id })
+
+    if (!exists) return res.json({ message: "Movie not found" })
+
+    const updated = await this.movieModel.update(
+      { id },
+      {
+        title: result.data.title ?? exists.title,
+        year: result.data.year ?? exists.year,
+        director: result.data.director ?? exists.director,
+        duration: result.data.duration ?? exists.duration,
+        poster: result.data.poster ?? exists.poster,
+        rate: result.data.rate ?? exists.rate,
+        genres: result.data.genre ?? exists.genres,
+      },
+    )
+
     if (updated) {
       return res.json(updated)
     }

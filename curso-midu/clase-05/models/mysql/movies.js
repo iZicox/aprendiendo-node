@@ -14,7 +14,7 @@ const connectionString = process.env.DATABASE_URL ?? DEFAULT_CONFIG
 const conn = await mysql.createConnection(connectionString)
 
 export class MovieModel {
-  create =  async ({  input }) => {
+  create = async ({ input }) => {
     // destructurar datos
     const {
       genre: genreArr,
@@ -74,19 +74,107 @@ export class MovieModel {
     }
   }
 
-  getAll =  () =>  {
-    const [movies] = await conn.query(`select
-        bin_to_uuid(id) id, title, year, director, duration, poster, rate 
-        from movies`)
-    return movies
-  }
+  getAll = async ({ genre }) => {
+    let rows
 
-  getAllByGenre = ({genre}) => {
-    const [movies] = await conn.query(`select
-        bin_to_uuid(m.id) id, m.title, m.year, m.director, m.duration, m.poster, m.rate 
+    if (genre) {
+      ;[rows] = await conn.query(
+        `select
+        bin_to_uuid(m.id) id, m.title, m.year, m.director, m.duration, m.poster, m.rate, g.id genre_id, g.name genre_name
         from movies m
         join movie_genre mg on mg.movie_id = m.id
-        join `)
-    return movies
+        join genre g on g.id = mg.genre_id
+        where lower(g.name) = lower(?)`,
+        [genre],
+      )
+    } else {
+      ;[rows] = await conn.query(`select
+          bin_to_uuid(m.id) id, m.title, m.year, m.director, m.duration, m.poster, m.rate, g.id genre_id, g.name genre_name
+          from movies m
+          join movie_genre mg on mg.movie_id = m.id
+          join genre g on g.id = mg.genre_id`)
+    }
+
+    const movies = new Map()
+
+    for (const row of rows) {
+      if (!movies.has(row.id)) {
+        movies.set(row.id, {
+          id: row.id,
+          title: row.title,
+          year: row.year,
+          director: row.director,
+          duration: row.duration,
+          poster: row.poster,
+          rate: row.rate,
+          genres: [],
+        })
+      }
+
+      if (row.genre_id !== null) {
+        movies.get(row.id).genres.push({
+          id: row.genre_id,
+          name: row.genre_name,
+        })
+      }
+    }
+    return Array.from(movies.values())
+  }
+
+  getById = async ({ id }) => {
+    const [rows] = await conn.query(
+      `select
+        bin_to_uuid(m.id) id, m.title, m.year, m.director, m.duration, m.poster, m.rate, g.id genre_id, g.name genre_name
+        from movies m
+        join movie_genre mg on mg.movie_id = m.id
+        join genre g on g.id = mg.genre_id
+        where lower(bin_to_uuid(m.id)) = lower(?)`,
+      [id],
+    )
+
+    return rows[0]
+  }
+  // bin_to_uuid(m.id) id, m.title, m.year, m.director, m.duration, m.poster, m.rate, g.id genre_id, g.name genre_name
+  update = async (
+    { id },
+    { title, year, director, duration, poster, rate, genres },
+  ) => {
+    const updateMovie = await conn.query(
+      `
+      update movies 
+      set title = ?, year = ?, director = ?, duration = ?, poster = ?, rate = ?
+      where bin_to_uuid(id) = ?
+      `,
+      [title, year, director, duration, poster, rate, id],
+    )
+
+    // limpiar generos
+    await conn.execute(
+      `
+    DELETE FROM movie_genre
+    WHERE movie_id = UUID_TO_BIN(?)
+    `,
+      [id],
+    )
+
+    // insertar generos si existe
+    if (genres.lenght > 0) {
+      const placeholders = genres.map(() => "(UUID_TO_BIN(?), ?)").join(",")
+      // crear array unidimencional con [id, generoId1, id, generoId2, ...]
+      const values = genres.flatMap((genreId) => [id, genreId])
+      // ejecutar update
+      const [updateGenres] = await conn.execute(
+        `
+    INSERT INTO movie_genre (movie_id, genre_id)
+    VALUES ${placeholders}
+    `,
+        values,
+      )
+
+      return (
+        updateMovie.affectedRows > 0 &&
+        (genres.lenght === 0 || updateGenres.affectedRows > 0)
+      )
+    }
   }
 }
