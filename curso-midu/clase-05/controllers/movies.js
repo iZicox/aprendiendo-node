@@ -38,9 +38,9 @@ export class MovieController {
     }
     const { id } = req.params
 
-    const [exists] = await this.movieModel.getById({ id })
+    const exists = await this.movieModel.getById({ id })
 
-    if (!exists) return res.json({ message: "Movie not found" })
+    if (!exists) return res.status(404).json({ message: "Movie not found" })
 
     const updated = await this.movieModel.update(
       { id },
@@ -51,7 +51,7 @@ export class MovieController {
         duration: result.data.duration ?? exists.duration,
         poster: result.data.poster ?? exists.poster,
         rate: result.data.rate ?? exists.rate,
-        genres: result.data.genre ?? exists.genres,
+        genres: result.data.genre,
       },
     )
 

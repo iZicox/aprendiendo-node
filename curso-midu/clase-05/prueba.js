@@ -59,5 +59,13 @@ const [moviesGetAll] = await conn.query("select * from movies")
 
 console.log("lista de peliculas")
 console.log(moviesGetAll)
-
+console.log("//////////////*******************//////////////////")
+conn.beginTransaction()
+console.log(
+  await conn.execute(
+    `update movies set duration = 100 where bin_to_uuid(id) = ?;`,
+    [id],
+  ),
+)
+conn.rollback()
 conn.end()

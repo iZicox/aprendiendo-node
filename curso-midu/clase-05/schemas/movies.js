@@ -7,19 +7,9 @@ const movieSchema = z.object({
   duration: z.number().int().positive(),
   rate: z.number().min(0).max(10),
   poster: z.string().url({ message: "Poster must be a valid URL" }),
-  genre: z.array(
-    z.enum([
-      "Action",
-      "Adventure",
-      "Comedy",
-      "Drama",
-      "Fantasy",
-      "Horror",
-      "Thriller",
-      "Sci-Fi",
-      "Crime",
-    ]),
-  ),
+  genre: z
+    .array(z.number().int().positive())
+    .transform((ids) => [...new Set(ids)]),
 })
 
 export function validateMovie(input) {

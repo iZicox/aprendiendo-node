@@ -139,42 +139,45 @@ export class MovieModel {
     { id },
     { title, year, director, duration, poster, rate, genres },
   ) => {
-    const updateMovie = await conn.query(
-      `
-      update movies 
-      set title = ?, year = ?, director = ?, duration = ?, poster = ?, rate = ?
-      where bin_to_uuid(id) = ?
-      `,
-      [title, year, director, duration, poster, rate, id],
-    )
+    try {
+      await conn.beginTransaction()
 
-    // limpiar generos
-    await conn.execute(
-      `
-    DELETE FROM movie_genre
-    WHERE movie_id = UUID_TO_BIN(?)
-    `,
-      [id],
-    )
-
-    // insertar generos si existe
-    if (genres.lenght > 0) {
-      const placeholders = genres.map(() => "(UUID_TO_BIN(?), ?)").join(",")
-      // crear array unidimencional con [id, generoId1, id, generoId2, ...]
-      const values = genres.flatMap((genreId) => [id, genreId])
-      // ejecutar update
-      const [updateGenres] = await conn.execute(
+      await conn.query(
         `
-    INSERT INTO movie_genre (movie_id, genre_id)
-    VALUES ${placeholders}
-    `,
-        values,
+        update movies 
+        set title = ?, year = ?, director = ?, duration = ?, poster = ?, rate = ?
+        where bin_to_uuid(id) = ?
+        `,
+        [title, year, director, duration, poster, rate, id],
       )
 
-      return (
-        updateMovie.affectedRows > 0 &&
-        (genres.lenght === 0 || updateGenres.affectedRows > 0)
-      )
+      if (genres !== undefined) {
+        // limpiar generos
+        await conn.execute(
+          `
+        DELETE FROM movie_genre
+        WHERE movie_id = UUID_TO_BIN(?)
+        `,
+          [id],
+        )
+
+        // insertar generos si existe
+        if (genres.lenght > 0) {
+          const placeholders = genres.map(() => "(UUID_TO_BIN(?), ?)").join(",")
+          // crear array unidimencional con [id, generoId1, id, generoId2, ...]
+          const values = genres.flatMap((genreId) => [id, genreId])
+          // ejecutar update
+          await conn.execute(
+            `INSERT INTO movie_genre (movie_id, genre_id) VALUES ${placeholders}`,
+            values,
+          )
+        }
+      }
+      await conn.commit()
+    } catch (error) {
+      await conn.rollback()
+      throw error
     }
+    return this.getById({ id })
   }
 }
