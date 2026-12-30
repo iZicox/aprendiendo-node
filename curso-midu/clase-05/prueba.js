@@ -55,4 +55,9 @@ console.log({
   generos: genres,
 })
 
+const [moviesGetAll] = await conn.query("select * from movies")
+
+console.log("lista de peliculas")
+console.log(moviesGetAll)
+
 conn.end()

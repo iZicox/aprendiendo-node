@@ -14,7 +14,7 @@ const connectionString = process.env.DATABASE_URL ?? DEFAULT_CONFIG
 const conn = await mysql.createConnection(connectionString)
 
 export class MovieModel {
-  static async create({ input }) {
+  create =  async ({  input }) => {
     // destructurar datos
     const {
       genre: genreArr,
@@ -74,10 +74,19 @@ export class MovieModel {
     }
   }
 
-  static async getAll() {
+  getAll =  () =>  {
     const [movies] = await conn.query(`select
         bin_to_uuid(id) id, title, year, director, duration, poster, rate 
         from movies`)
+    return movies
+  }
+
+  getAllByGenre = ({genre}) => {
+    const [movies] = await conn.query(`select
+        bin_to_uuid(m.id) id, m.title, m.year, m.director, m.duration, m.poster, m.rate 
+        from movies m
+        join movie_genre mg on mg.movie_id = m.id
+        join `)
     return movies
   }
 }
